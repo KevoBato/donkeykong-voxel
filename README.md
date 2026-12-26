@@ -3,7 +3,7 @@
 *An unofficial fan project, not affiliated with or endorsed by Nintendo. Made with the help of AI.*
 
 The 1981 arcade game on Windows, Linux and iPhone, from your own `dkong.zip` (the MAME set `dkong`, US set 1). It has four
-views: the classic picture, the whole level in voxels, third person and first person. The arcade program runs the game
+views: the classic picture, the whole level in voxels, third person and first person. The same game runs
 in all of them. **Not published.**
 
 ## Build and play
@@ -11,14 +11,14 @@ in all of them. **Not published.**
 Put `dkong.zip` in `roms/`, then:
 
 ```sh
-python -I tools/recompile.py   # turns the ROM's two programs into C, in core/gen
 cargo run --release
 ```
 
-Both of the arcade's programs, the game's and the sound processor's, are recompiled: turned into C ahead of time and
-built into the game. There is no emulated processor in it. The board around them (picture, sound circuits, memory
-transfers) is written in C. **`core/gen` is made from Nintendo's programs: never publish it, or a program built with
-it.** Git ignores it, as it does the ROM and the screenshots. Without it the project builds, but has no game to play.
+The game is a program of its own, written in Rust: `src/native`. Nothing in it stands in for the arcade machine; there
+is no processor, memory map or sound chip. From the ROM set it takes only what is looked at or listened to: pictures,
+colours, level layouts, paths, words, notes and recorded growls. It behaves as the original does, tick by tick, up to
+the broken bonus of level 22 that ends the game. Two things are left out: sprites that vanish when more than 16 share a
+column, and the arcade board's short stalls when it is busy.
 
 | Action | Keyboard | Controller |
 | :--- | :--- | :--- |
@@ -35,14 +35,12 @@ ladder on that side. The other views use the arcade's own directions.
 
 ## Linux and Batocera
 
-`linux/build.sh` builds an AppImage in Ubuntu 22.04. It has code made from the ROM in it, so that
-one is for your own machines only. On Batocera it goes in `/userdata/system/add-ons/donkeykong-voxel`, and the two files
+`linux/build.sh` builds an AppImage in Ubuntu 22.04. On Batocera it goes in `/userdata/system/add-ons/donkeykong-voxel`, and the two files
 in `linux/batocera` go in `roms/ports`. It uses `dkong.zip` from `roms/mame` or `roms/fbneo`. Hotkey and Start close it.
 
 ## iPhone
 
-A Mac must build an iPhone app, so GitHub does, from code without anything of the ROM's in it. This computer then adds
-the game: the core is a framework of its own, which needs only LLVM (`clang` and `ld64.lld`) to build.
+A Mac must build an iPhone app, so GitHub does, without a ROM set. This computer then adds yours.
 
 ```sh
 gh workflow run "iPhone app"            # then download DonkeyKong-empty.ipa into ipa/
@@ -54,11 +52,14 @@ Drag on the left to move and touch the right to jump, or use a controller.
 
 ## Tests
 
-`cargo test --release --features check -- --include-ignored` needs the ROM and `core/gen`. Only that build has
-interpreters in it, to check the recompiled programs against. One test plays six games of 20,000 ticks and compares
-the game's program after every block: registers, time and memory. Another plays twelve and also asks for sounds at
-random, comparing every sample and the sound processor's whole state. Each fails if the recompiled program lacks
-anything. The picture, sound circuits and board code is shared by both, so these tests don't check it.
+`cargo test --release -- --include-ignored` needs the ROM set and plays the game.
+
+`python -I tools/recompile.py` and then `cargo test --release --features check -- --include-ignored` also check it
+against the original. Only that build has the arcade machine in it (`core/`, `src/original.rs`): its programs, turned
+into C, on a model of its board. Made-up players play both side by side, and everything they keep is compared after each
+tick, and the picture pixel by pixel; the tunes are compared beat by beat. The noises of walking, jumping and stomping
+are only close, and `tests/noises.rs` prints how loud both are. **`core/gen` is made from Nintendo's programs: never
+publish it.** Git ignores it, as it does the ROM and the screenshots.
 
 `--shots FOLDER WIDTH HEIGHT LEVEL TICK...` saves pictures of the 3D views without opening a window, and `--log FILE`
 writes down what the controller and the game do. Both are described in `src/main.rs`.

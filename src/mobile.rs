@@ -178,14 +178,10 @@ impl Phone {
             self.settings.radar ^= pressed_now(pad::Y);
         }
         if (self.settings.lives, self.settings.bonus) != (before.lives, before.bonus) {
-            self.game.set_switches(self.settings.lives, self.settings.bonus);
+            self.game.set_rules(self.settings.lives, self.settings.bonus);
         }
         if !self.menu.is_open() {
             self.save_settings();
-            // The machine reads its switches only when switched on.
-            if self.game.is_stale() && !self.playing() && self.starter.is_none() {
-                self.game.restart();
-            }
         }
         self.wait_for_release |= was_open && !self.menu.is_open();
         self.menu_stale |= self.menu.is_open()

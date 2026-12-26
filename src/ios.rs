@@ -6,7 +6,6 @@ use std::sync::{Arc, Mutex};
 
 use crate::audio::Queue;
 use crate::gallery;
-use crate::game::Game;
 use crate::gpu::Gpu;
 use crate::mobile::{Input, Phone};
 use crate::pad::{PadKind, PadState};
@@ -53,10 +52,6 @@ unsafe fn path(text: *const c_char) -> PathBuf {
 /// may be open.
 #[no_mangle]
 pub unsafe extern "C" fn dkv_open(folder: *const c_char, error: *mut c_char, size: usize) -> *mut App {
-    if !Game::is_recompiled() {
-        tell("This copy is unfinished: the game itself is added on a computer, with ios/finish.py.", error, size);
-        return std::ptr::null_mut();
-    }
     let folder = path(folder);
     let log = folder.join("crash.txt");
     std::panic::set_hook(Box::new(move |why| {

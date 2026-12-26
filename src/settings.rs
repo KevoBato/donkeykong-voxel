@@ -79,8 +79,8 @@ impl Settings {
                 "map" => s.radar = value != "off",
                 "fullscreen" => s.fullscreen = value == "on",
                 "volume" => s.volume = number(s.volume, MAX_VOLUME),
-                "lives" => s.lives = LIVES.iter().position(|l| l.0.to_string() == value).unwrap_or(s.lives),
-                "bonus" => s.bonus = BONUSES.iter().position(|b| b.0.to_string() == value).unwrap_or(s.bonus),
+                "lives" => s.lives = LIVES.iter().position(|l| l.to_string() == value).unwrap_or(s.lives),
+                "bonus" => s.bonus = BONUSES.iter().position(|b| b.to_string() == value).unwrap_or(s.bonus),
                 "dead_zone" => s.dead_zone = number(s.dead_zone, 90).max(5),
                 _ => {}
             }
@@ -95,8 +95,8 @@ impl Settings {
             if self.radar { "on" } else { "off" },
             if self.fullscreen { "on" } else { "off" },
             self.volume,
-            LIVES[self.lives].0,
-            BONUSES[self.bonus].0,
+            LIVES[self.lives],
+            BONUSES[self.bonus],
             self.dead_zone
         )
     }

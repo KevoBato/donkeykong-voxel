@@ -2,46 +2,19 @@
 //! against the original with. Only for tests.
 use super::*;
 
-/// Something to change in the middle of a level, to see more of the game.
-#[derive(Clone, Copy, Debug)]
-pub enum Nudge {
-    Mario(u8, u8),
-    Hammer,
-    Level(u8),
-    Thousands(u8),
-    BonusLeft(u8),
-    RivetsLeft(u8),
-}
-
 impl World {
-    /// Does it here, and says what to change in the original's memory.
-    pub fn nudge(&mut self, n: Nudge) -> Vec<(u16, u8)> {
+    /// Where the original keeps what a nudge changes, after it.
+    pub fn nudged_memory(&self, n: Nudge) -> Vec<(u16, u8)> {
         match n {
-            Nudge::Mario(x, y) => {
-                (self.mario.x, self.mario.y) = (x, y);
-                vec![(0x6203, x), (0x6205, y)]
-            }
-            Nudge::Hammer => {
-                (self.mario.hammer, self.level.hammers[0].taken) = (true, true);
-                vec![(0x6217, 1), (0x6681, 1)]
-            }
-            Nudge::Level(n) => {
-                self.turn.level = n;
-                vec![(0x6229, n)]
-            }
-            Nudge::Thousands(n) => {
-                self.scores[self.player] = u32::from(n) * 1000;
+            Nudge::Mario(x, y) => vec![(0x6203, x), (0x6205, y)],
+            Nudge::Hammer => vec![(0x6217, 1), (0x6681, 1)],
+            Nudge::Level(n) => vec![(0x6229, n)],
+            Nudge::Thousands(_) => {
                 let at = 0x60B2 + 3 * self.player as u16;
                 to_digits(self.scores[self.player]).iter().enumerate().map(|(i, b)| (at + i as u16, *b)).collect()
             }
-            Nudge::BonusLeft(n) => {
-                self.level.bonus = n;
-                vec![(0x62B1, n)]
-            }
-            Nudge::RivetsLeft(n) => {
-                self.level.rivets_left = n;
-                vec![(0x6290, n)]
-            }
+            Nudge::BonusLeft(n) => vec![(0x62B1, n)],
+            Nudge::RivetsLeft(n) => vec![(0x6290, n)],
         }
     }
 

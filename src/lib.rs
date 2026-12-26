@@ -10,6 +10,8 @@ pub mod linux;
 pub mod menu;
 pub mod mobile;
 pub mod native;
+#[cfg(feature = "check")]
+pub mod original;
 pub mod pad;
 pub mod png;
 pub mod rom;

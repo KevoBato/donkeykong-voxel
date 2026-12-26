@@ -1,6 +1,6 @@
 use std::ffi::c_void;
 
-use super::{Dk, Game};
+use super::{Dk, Original};
 use crate::native::{tunes::Sound, Cues};
 use crate::rom::Roms;
 use crate::z80::{self, Bus, Z80};
@@ -66,7 +66,7 @@ extern "C" fn step(cpu: *mut c_void, _pc: u16) -> i32 {
     1
 }
 
-impl Game {
+impl Original {
     /// A machine just switched on, both of whose programs run in interpreters.
     pub fn interpreted(roms: &Roms, lives: usize, bonus: usize) -> Self {
         Self::power_on(roms, lives, bonus, Some(step), 3)

@@ -1,6 +1,6 @@
 //! Checks the tunes against the original sound program, beat by beat.
 #![cfg(feature = "check")]
-use donkeykong_voxel::game::Game;
+use donkeykong_voxel::original::Original;
 use donkeykong_voxel::native::tunes::{Book, Player, Sound};
 use donkeykong_voxel::native::Cues;
 use donkeykong_voxel::rom::Roms;
@@ -13,7 +13,7 @@ fn the_tunes_are_the_originals() {
     let book = Book::new(&roms.0[0x4000..0x5000]);
     let mut kinds = [0u32; 3];
     for seed in 0..400u32 {
-        let mut original = Game::interpreted(&roms, 0, 0);
+        let mut original = Original::interpreted(&roms, 0, 0);
         let mut ours = Player::default();
         let mut cues = Cues::default();
         let mut r = seed.wrapping_mul(0x9E37_79B9) | 1;

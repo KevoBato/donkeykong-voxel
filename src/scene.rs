@@ -1,4 +1,4 @@
-//! The 3D views: reads what the arcade machine is showing and stands it up
+//! The 3D views: takes what the game is showing and stands it up
 //! in space. x and y are arcade pixels (y down), z is toward the viewer.
 use std::collections::HashMap;
 use std::f32::consts::PI;
@@ -11,7 +11,7 @@ use crate::settings::View;
 use crate::steer::{Sight, Steering};
 use crate::voxel::{self, Form, Ink, Mesh, P};
 
-const SLOTS: usize = 128;
+const SLOTS: usize = crate::native::SPRITES;
 /// Where people and barrels go up and down, in front of the ladders.
 const CLIMB_Z: f32 = LADDER_Z + 5.6;
 /// How near a ladder must be for a push to the side to take it.
@@ -72,7 +72,7 @@ pub struct Frame {
     pub margin: usize,
 }
 
-/// One of the machine's sprites, as it is shown.
+/// One of the game's sprites, as it is shown.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Sprite {
     code: u8,
@@ -85,15 +85,15 @@ struct Sprite {
 
 impl Sprite {
     fn read(game: &Game, slot: usize) -> Option<Self> {
-        let v: [u8; 4] = std::array::from_fn(|k| game.peek(game.sprites_at() + (slot * 4 + k) as u16));
-        if v[0] == 0 || v[3] == 0 {
+        let s = game.sprites()[slot];
+        if s.x == 0 || s.y == 0 {
             return None;
         }
         Some(Self {
-            code: v[1] & 0x7F,
-            colour: v[2] & 0x0F,
-            flip: (v[1] & 0x80 != 0, v[2] & 0x80 != 0),
-            at: (f32::from(v[0]) - 15.0, f32::from(v[3])),
+            code: s.look & 0x7F,
+            colour: s.colour & 0x0F,
+            flip: (s.look & 0x80 != 0, s.colour & 0x80 != 0),
+            at: (f32::from(s.x) - 15.0, f32::from(s.y)),
         })
     }
 }
@@ -392,7 +392,7 @@ impl Scene {
         self.steering.map(held, &sight)
     }
 
-    /// Looks at the machine; call after each of its ticks.
+    /// Looks at the game; call after each of its ticks.
     pub fn tick(&mut self, game: &mut Game, view: View) {
         if view.rides() {
             self.picture = Arc::new(game.picture().to_vec());
@@ -460,7 +460,7 @@ impl Scene {
         let before = self.before.iter().find(|t| t.slot == 19).copied();
         // At the top he keeps his back to us until he walks.
         let away = (3..=6).contains(&s.code);
-        let climbing = game.peek(0x6215) != 0;
+        let climbing = game.world().climbing();
         let dead = s.code >= 0x78;
         if !away && !climbing && !dead {
             self.facing = if s.flip.0 { 1.0 } else { -1.0 };
@@ -620,7 +620,7 @@ impl Scene {
     }
 
     fn read_tiles(&mut self, game: &Game) {
-        let mut codes: Vec<u8> = (0..COLS * ROWS).map(|i| game.peek(0x7400 + place(i) as u16)).collect();
+        let mut codes: Vec<u8> = (0..COLS * ROWS).map(|i| game.tiles()[place(i)]).collect();
         // Black squares hide what the level has behind them.
         for s in (0..SLOTS).filter_map(|slot| Sprite::read(game, slot)).filter(|s| s.code == 0x3A) {
             for (i, code) in codes.iter_mut().enumerate() {

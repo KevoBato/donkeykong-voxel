@@ -8,6 +8,7 @@ use std::time::Instant;
 use donkeykong_voxel::audio::Audio;
 use donkeykong_voxel::display::{monitor_size, set_fullscreen, Scaler};
 use donkeykong_voxel::frame_clock::{FrameCap, FrameClock};
+use donkeykong_voxel::native::Nudge;
 use donkeykong_voxel::game::{self, Game, Starter, H, SCORES, W};
 use donkeykong_voxel::gpu::Gpu;
 use donkeykong_voxel::menu::{self, Action, Menu, Presses};
@@ -70,10 +71,6 @@ fn main() {
     std::env::set_var("XMODIFIERS", "@im=none");
     // Before any window, so Windows doesn't rescale them.
     let monitor = monitor_size();
-    if !Game::is_recompiled() {
-        eprintln!("donkeykong: this copy was built without the game. Run tools/recompile.py with your dkong.zip, then build it again.");
-        std::process::exit(1);
-    }
     let roms = load_roms();
     let home = rom::data();
     let (settings_file, scores_file) = (home.join(settings::FILE), home.join(settings::SCORES_FILE));
@@ -117,7 +114,7 @@ fn main() {
 /// `--shots FOLDER WIDTH HEIGHT LEVEL TICK... [first|third] [menu] [arcade]` plays by
 /// itself from the start of that kind of level and saves the view at those
 /// ticks, for checking how it looks. `keys=TICKxWAY,...` steers, and
-/// `poke=TICKxADDRESSxVALUE,...` (in hex) changes the machine's memory.
+/// `mario=TICKxXxY,...` puts Mario somewhere.
 fn shots(args: &[String], game: &mut Game, gpu: &mut Gpu) {
     let number = |i: usize| args[i].parse::<usize>().expect("a number");
     let (w, h, kind) = (number(1), number(2), number(3));
@@ -128,10 +125,9 @@ fn shots(args: &[String], game: &mut Game, gpu: &mut Gpu) {
         let (at, way) = k.split_once('x').expect("TICKxWAY");
         (at.parse().expect("a tick"), ways.iter().filter(|w| way.contains(w.0)).map(|w| w.1).sum())
     }).collect();
-    let hex = |v: &str| u16::from_str_radix(v, 16).expect("hex");
-    let pokes: Vec<(usize, u16, u8)> = args.iter().filter_map(|a| a.strip_prefix("poke=")).flat_map(|p| p.split(',')).map(|p| {
-        let parts: Vec<&str> = p.split('x').collect();
-        (parts[0].parse().expect("a tick"), hex(parts[1]), hex(parts[2]) as u8)
+    let moves: Vec<(usize, u8, u8)> = args.iter().filter_map(|a| a.strip_prefix("mario=")).flat_map(|p| p.split(',')).map(|p| {
+        let parts: Vec<usize> = p.split('x').map(|n| n.parse().expect("TICKxXxY")).collect();
+        (parts[0], parts[1] as u8, parts[2] as u8)
     }).collect();
     let mut scene = Scene::new();
     let mut starter = Starter::new(1);
@@ -146,18 +142,16 @@ fn shots(args: &[String], game: &mut Game, gpu: &mut Gpu) {
         watch(&mut scene, game);
     }
     // Negative ticks would be before the level: `intro` counts from here.
-    while !has("intro") && kind > 0 && !(game.riding() && game.peek(0x600A) == 12) {
-        if game.peek(0x600A) == 8 {
-            game.set_level_kind(kind as u8);
-        }
+    while !has("intro") && kind > 0 && !game.in_play() {
+        game.set_level_kind(kind as u8);
         game.tick(0);
         watch(&mut scene, game);
     }
     let ticks: Vec<usize> = args[4..].iter().filter_map(|a| a.parse().ok()).collect();
     for t in 1..=ticks.iter().copied().max().unwrap_or(0) {
         let held = keys.iter().rev().find(|k| k.0 <= t).map_or(0, |k| k.1);
-        for p in pokes.iter().filter(|p| p.0 == t) {
-            game.poke(p.1, p.2);
+        for m in moves.iter().filter(|m| m.0 == t) {
+            game.nudge(Nudge::Mario(m.1, m.2));
         }
         let held = scene.steer(held, view);
         game.tick(held);
@@ -168,7 +162,7 @@ fn shots(args: &[String], game: &mut Game, gpu: &mut Gpu) {
             let began = Instant::now();
             gpu.draw_scene(&scene.frame(0.5, (w, h), true));
             gpu.read_back();
-            println!("tick {t}: Mario at {} {}, drawn and copied back in {:?}", game.peek(0x6203), game.peek(0x6205), began.elapsed());
+            println!("tick {t}: Mario at {} {}, drawn and copied back in {:?}", game.world().mario().0, game.world().mario().1, began.elapsed());
             if has("menu") {
                 let (mut menu, mut letters) = (Menu::default(), vec![0; w * h]);
                 menu.open();
@@ -210,7 +204,7 @@ fn phone_shots(args: &[String], roms: &Roms, gpu: &mut Gpu) {
     gpu.draw_scene(&donkeykong_voxel::gallery::frame(size));
     keep(gpu, "draw-test");
     play(&mut phone, pad::A, (0.0, 0.0), 3);
-    while phone.game().peek(0x600A) != 12 || !phone.playing() {
+    while !phone.game().in_play() {
         play(&mut phone, 0, (0.0, 0.0), 1);
     }
     play(&mut phone, 0, (0.0, 0.0), 240);
@@ -313,15 +307,11 @@ fn run(
             window.set_cursor_visibility(!settings.fullscreen);
         }
         if (settings.lives, settings.bonus) != (before.lives, before.bonus) {
-            game.set_switches(settings.lives, settings.bonus);
+            game.set_rules(settings.lives, settings.bonus);
         }
         if *settings != saved && !menu.is_open() {
             save(settings_file, settings.to_text().as_bytes());
             saved = settings.clone();
-        }
-        // The machine reads its switches only when switched on.
-        if game.is_stale() && !menu.is_open() && !game.playing() {
-            game.restart();
         }
         audio.set_volume(settings.volume, menu.is_open());
         wait_for_release |= was_open && !menu.is_open();
@@ -396,12 +386,12 @@ fn run(
         }
         if let Some(file) = &mut log {
             use std::io::Write;
-            let m = |at: u16| game.peek(at);
+            let world = game.world();
             // Mode, step, Mario's place, jumping, on a ladder.
             let line = format!(
-                "view {} pad {:?} {:03x} front {} menu {} full {} mode {} step {} at {} {} jump {} ladder {}",
+                "view {} pad {:?} {:03x} front {} menu {} full {} mode {:?} step {:?} at {:?} jump {} ladder {}",
                 settings.view.name(), last_pad.kind, last_pad.buttons, window.is_active(), menu.is_open(), settings.fullscreen,
-                m(0x6005), m(0x600A), m(0x6203), m(0x6205), m(0x6216), m(0x6215)
+                world.mode(), world.step(), world.mario(), world.jumping(), world.climbing()
             );
             if line != logged {
                 let _ = writeln!(file, "{ticked} {line} drawn {drawn}");

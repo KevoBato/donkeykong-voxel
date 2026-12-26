@@ -1,5 +1,7 @@
 # The game core
 
+Only for tests: the original machine the game is checked against. No build that is played has it in.
+
 The board (`hw`), picture (`video`), sound (`i8035`, `discrete`, `audio`) and processor helpers (`cpurt`) are from
 [olopeich/8-bit-arcade](https://github.com/olopeich/8-bit-arcade), commit `4e047f0462c13700becef7fe65857f073aa11495`,
 under the BSD 3-Clause licence in `LICENSE`. So are the recompiler in `tools/recomp` and `tools/dkong_entries.txt`.

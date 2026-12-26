@@ -4,8 +4,6 @@
 #   linux/build.sh
 # Run it on Ubuntu 22.04, or in its container: a program built on a newer
 # system doesn't start on older ones.
-# Run tools/recompile.py first. The AppImage then has code made from the ROM in
-# it: for your own machines only, never to be published.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -55,7 +53,6 @@ cp -L "$out/sdl/libSDL2-2.0.so.0" "$app/usr/lib/"
 cp "$out/SDL2-$sdl/LICENSE.txt" "$app/usr/share/licenses/SDL2/"
 mkdir -p "$app/usr/share/licenses/donkeykong-voxel"
 cp LICENSE "$app/usr/share/licenses/donkeykong-voxel/"
-cp core/LICENSE "$app/usr/share/licenses/donkeykong-voxel/LICENSE-core"
 strip "$app/usr/bin/donkeykong-voxel" "$app/usr/lib/libSDL2-2.0.so.0"
 cp linux/donkeykong-voxel.desktop "$app/"
 cp linux/donkeykong-voxel.png "$app/donkeykong-voxel.png"

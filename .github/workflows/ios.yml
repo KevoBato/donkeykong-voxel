@@ -17,7 +17,7 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - name: Build the app
-        run: xcodebuild -version && brew install lld && bash ios/build.sh
+        run: xcodebuild -version && bash ios/build.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: DonkeyKong-empty-ipa

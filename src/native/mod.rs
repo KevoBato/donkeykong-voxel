@@ -4,6 +4,7 @@
 //!
 //! Numbers wrap round at 256 in many places because the original's do, and
 //! how it plays depends on that.
+pub mod art;
 mod data;
 mod draw;
 mod fires;
@@ -16,7 +17,7 @@ mod setup;
 pub mod sound;
 pub mod tunes;
 #[cfg(feature = "check")]
-pub mod compare;
+mod compare;
 
 pub use data::Data;
 
@@ -203,6 +204,17 @@ pub const STOMP: usize = 2;
 pub const SPRING: usize = 3;
 pub const FALL: usize = 4;
 pub const PRIZE: usize = 5;
+
+/// Something to change in the middle of a level, for tests and pictures.
+#[derive(Clone, Copy, Debug)]
+pub enum Nudge {
+    Mario(u8, u8),
+    Hammer,
+    Level(u8),
+    Thousands(u8),
+    BonusLeft(u8),
+    RivetsLeft(u8),
+}
 
 /// What is asked of the loudspeaker in this tick.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -737,6 +749,41 @@ impl World {
         }
     }
 
+    pub fn nudge(&mut self, n: Nudge) {
+        match n {
+            Nudge::Mario(x, y) => (self.mario.x, self.mario.y) = (x, y),
+            Nudge::Hammer => (self.mario.hammer, self.level.hammers[0].taken) = (true, true),
+            Nudge::Level(n) => self.turn.level = n,
+            Nudge::Thousands(n) => self.scores[self.player] = u32::from(n) * 1000,
+            Nudge::BonusLeft(n) => self.level.bonus = n,
+            Nudge::RivetsLeft(n) => self.level.rivets_left = n,
+        }
+    }
+
+    /// Changes the lives a game starts with, and the score that wins another.
+    pub fn set_rules(&mut self, lives: u8, extra_life_at: u32) {
+        (self.start_lives, self.extra_life_at) = (lives, extra_life_at / 1000);
+    }
+    /// Whether it still has to get to its title.
+    pub fn starting(&self) -> bool {
+        self.mode == Mode::PowerOn
+    }
+    pub fn playing(&self) -> bool {
+        self.mode == Mode::Game
+    }
+    /// Whether Mario is in a level: about to start, being played, or dying.
+    pub fn in_level(&self) -> bool {
+        self.playing() && matches!(self.step, Step::PlaceMario | Step::Play | Step::Die)
+    }
+    pub fn in_play(&self) -> bool {
+        self.playing() && self.step == Step::Play
+    }
+    pub fn mode(&self) -> Mode {
+        self.mode
+    }
+    pub fn step(&self) -> Step {
+        self.step
+    }
     pub fn mario(&self) -> (u8, u8) {
         (self.mario.x, self.mario.y)
     }
@@ -752,8 +799,13 @@ impl World {
     pub fn level_kind(&self) -> u8 {
         self.kind
     }
-    pub fn set_level_kind(&mut self, kind: u8) {
-        self.kind = kind;
+    /// Makes the level about to be drawn this kind; false when none is.
+    pub fn choose_level(&mut self, kind: u8) -> bool {
+        let now = self.playing() && self.step == Step::HowHigh;
+        if now {
+            self.kind = kind;
+        }
+        now
     }
     pub fn set_scores(&mut self, table: &[u8]) {
         self.table = scores_from(table);

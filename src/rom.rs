@@ -3,9 +3,13 @@
 use std::path::{Path, PathBuf};
 
 pub const ZIP: &str = "dkong.zip";
-pub const SIZE: usize = 0x4000 + 0x1000 + 0x1000 + 0x2000 + 0x300;
+pub const SIZE: usize = 0x8300;
+/// Where in `Roms` the game's tables are, its sounds, and its pictures.
+pub const PROGRAM: std::ops::Range<usize> = 0..0x4000;
+pub const SOUND: std::ops::Range<usize> = 0x4000..0x5000;
+pub const ART: std::ops::Range<usize> = 0x5000..SIZE;
 
-/// The MAME set, US set 1, in the order `core/glue.h` wants: name, CRC, size.
+/// The MAME set, US set 1, in this order: the program, the sounds, the pictures and the colours. Name, CRC, size.
 const CHIPS: [(&str, u32, usize); 15] = [
     ("c_5et_g.bin", 0xba70b88b, 0x1000),
     ("c_5ct_g.bin", 0x5ec461ec, 0x1000),

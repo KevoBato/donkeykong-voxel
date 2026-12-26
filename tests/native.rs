@@ -2,10 +2,10 @@
 //! `roms/dkong.zip` and the recompiled original in `core/gen`:
 //! `cargo test --release --features check -- --include-ignored`
 #![cfg(feature = "check")]
-use donkeykong_voxel::game::{self, Game, LIVES};
-use donkeykong_voxel::native::compare::Nudge;
-use donkeykong_voxel::native::{Input, World};
-use donkeykong_voxel::rom::Roms;
+use donkeykong_voxel::game::{self, H, LIVES, W};
+use donkeykong_voxel::native::{art::Art, Input, Nudge, World};
+use donkeykong_voxel::original::Original;
+use donkeykong_voxel::rom::{self, Roms};
 use std::path::Path;
 
 /// A made-up player, a different one for each `seed`.
@@ -62,9 +62,11 @@ fn it_plays_as_the_original_does() {
     let number = |name: &str, usual: u32| std::env::var(name).map_or(usual, |v| v.parse().unwrap());
     let (from, seeds, ticks) = (number("SEED", 0), number("SEEDS", 10), number("TICKS", 40_000));
     let (mut compared, mut nudges, mut seen) = (0u64, 0, std::collections::BTreeSet::new());
+    let art = Art::new(&roms.0[rom::ART]);
+    let (mut picture, mut pictures) = (Vec::new(), 0);
     for seed in from..from + seeds {
-        let mut original = Game::recompiled(&roms, seed as usize % 4, 0);
-        let mut ours = World::new(&roms.0[..0x4000], LIVES[seed as usize % 4].0, 7000);
+        let mut original = Original::recompiled(&roms, seed as usize % 4, 0);
+        let mut ours = World::new(&roms.0[rom::PROGRAM], LIVES[seed as usize % 4], 7000);
         let mut player = Player::new(seed + 1);
         let (mut late, mut kinds, mut due, mut blink_missed, mut skipped) = (0, [0u32; 5], None, false, false);
         for t in 0..ticks {
@@ -74,7 +76,7 @@ fn it_plays_as_the_original_does() {
             let kind = if (100..200).contains(&seed) { 0 } else { seed % 5 };
             if kind != 0 && playing && original.peek(0x600A) == 8 {
                 original.set_level_kind(kind as u8);
-                ours.set_level_kind(kind as u8);
+                ours.choose_level(kind as u8);
             }
             // From the hundredth on, something is changed now and then.
             let (step, level) = (original.peek(0x600A), original.peek(0x6227));
@@ -94,8 +96,11 @@ fn it_plays_as_the_original_does() {
                     8 if a < 30 => Some(Nudge::Level(1 + b % 30)),
                     _ => None,
                 };
-                for (at, v) in nudge.into_iter().flat_map(|n| ours.nudge(n)) {
-                    original.change(at, v);
+                if let Some(n) = nudge {
+                    ours.nudge(n);
+                    for (at, v) in ours.nudged_memory(n) {
+                        original.change(at, v);
+                    }
                 }
                 nudges += u32::from(nudge.is_some());
             }
@@ -147,8 +152,17 @@ fn it_plays_as_the_original_does() {
                     original.peek(0x6005), original.peek(0x600A), original.peek(0x6227), wrong.len(), list.join("\n"),
                 );
             }
+            if t % 11 == 0 && !blink_missed {
+                art.draw(&ours, &mut picture);
+                // The original draws no more than 16 sprites in a column.
+                let crowded = |x: usize| ours.shown.iter().filter(|s| (x + 256 + 23 - usize::from(s.x)) % 256 < 16).count() > 16;
+                let theirs = original.picture().to_vec();
+                let wrong = (0..W * H).filter(|i| picture[*i] != theirs[*i] && !crowded(i % W)).count();
+                assert_eq!(wrong, 0, "seed {seed} tick {t}: pixels of the picture");
+                pictures += 1;
+            }
         }
         println!("seed {seed}: ticks played on each kind of level {:?}, {late} not compared", &kinds[1..]);
     }
-    println!("{compared} ticks the same with {nudges} changes; {} different scenes seen: {seen:?}", seen.len());
+    println!("{compared} ticks and {pictures} pictures the same with {nudges} changes; {} different scenes seen: {seen:?}", seen.len());
 }
