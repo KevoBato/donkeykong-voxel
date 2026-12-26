@@ -141,8 +141,25 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the tests.
 
 ---
 
-## License
+## Credits and license
 
-This project's own code is under the [MIT License](LICENSE); parts come from
-[galaga-voxel](https://github.com/KevoBato/galaga-voxel). The comparison machine in [`core/`](core) is from
-[olopeich/8-bit-arcade](https://github.com/olopeich/8-bit-arcade), under the [BSD 3-Clause licence](core/LICENSE).
+This project's own code is under the [MIT License](LICENSE).
+
+**In the game:**
+
+- [galaga-voxel](https://github.com/KevoBato/galaga-voxel), by the same author: much of the window, graphics, menu,
+  controller and iPhone code
+- [minifb](https://github.com/emoon/rust_minifb), [windows-sys](https://github.com/microsoft/windows-rs) and
+  [x11-dl](https://github.com/AltF02/x11-rs): the window, and access to Windows and Linux
+- [SDL2](https://github.com/libsdl-org/SDL), in the Linux AppImage: sound and controllers
+
+**For testing only.** An early version ran on this code. The game has since been rewritten in Rust, and the code is kept
+to check it against the arcade original. It is not in the downloads:
+
+- [olopeich/8-bit-arcade](https://github.com/olopeich/8-bit-arcade), under the BSD 3-Clause licence: the arcade machine in
+  [`core/`](core) ([licence](core/LICENSE)) and the recompiler in [`tools/`](tools) ([licence](tools/LICENSE)), with
+  changes and additions listed in [`core/README.md`](core/README.md)
+- [Suspence00/digdug-decomp](https://github.com/Suspence00/digdug-decomp), under the MIT License: the Z80 interpreter in
+  [`src/z80.rs`](src/z80.rs), with changes
+
+**Reference:** [furrykef/dkdasm](https://github.com/furrykef/dkdasm), for what the original game keeps where in its memory.
