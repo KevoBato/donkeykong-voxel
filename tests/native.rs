@@ -126,7 +126,9 @@ fn it_plays_as_the_original_does() {
             blink_missed |= std::mem::take(&mut skipped);
             // Or finish a blink that the next tick broke into.
             blink_missed |= original.peek(0x601A) & 15 == 15;
-            let done = original.peek(0x6005) != 0 && original.peek(0x60B0) == original.peek(0x60B1) && original.peek(0x6383) == original.peek(0x601A);
+            let done = original.peek(0x6005) != 0 && original.peek(0x60B0) == original.peek(0x60B1) && original.peek(0x6383) == original.peek(0x601A)
+                // Not halfway through a task.
+                && (0x02BD..0x0400).contains(&original.processor().pc);
             if !done {
                 late += 1;
                 continue;

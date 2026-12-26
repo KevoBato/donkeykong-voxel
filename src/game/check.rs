@@ -1,6 +1,7 @@
 use std::ffi::c_void;
 
 use super::{Dk, Game};
+use crate::native::{tunes::Sound, Cues};
 use crate::rom::Roms;
 use crate::z80::{self, Bus, Z80};
 
@@ -16,6 +17,8 @@ extern "C" {
     fn dk_cycles(x: *const Dk) -> u64;
     fn dk_ready(x: *const Dk) -> i32;
     fn dk_cpu(x: *mut Dk) -> *mut c_void;
+    fn dk_next_sound(x: *mut Dk, out: *mut u8) -> i32;
+    fn dk_ask_sound(x: *mut Dk, tune: i32, effects: i32, death: i32);
     fn dk_sound_state(x: *const Dk, at: *mut *const u8) -> usize;
 }
 
@@ -90,6 +93,21 @@ impl Game {
         unsafe {
             let size = dk_sound_state(self.core.as_ptr(), &mut at);
             std::slice::from_raw_parts(at, size)
+        }
+    }
+
+    /// Asks the original sound program for sounds, and what it plays next.
+    pub fn next_sound(&mut self, cues: &Cues) -> Sound {
+        let mut b = [0u8; 8];
+        let effects = cues.effects.iter().enumerate().map(|(i, on)| i32::from(*on) << i).sum();
+        unsafe {
+            dk_ask_sound(self.core.as_ptr(), i32::from(cues.tune), effects, i32::from(cues.death));
+            assert!(dk_next_sound(self.core.as_ptr(), b.as_mut_ptr()) != 0, "the sound program is stuck");
+        }
+        match b[0] {
+            0 => Sound::Rest,
+            1 => Sound::Notes { first: u16::from_le_bytes([b[1], b[2]]), second: u16::from_le_bytes([b[3], b[4]]), fading: b[5] != 0, bright: b[6] != 0 },
+            _ => Sound::Grain(b[1]),
         }
     }
 

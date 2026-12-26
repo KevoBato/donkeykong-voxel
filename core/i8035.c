@@ -33,6 +33,31 @@ uint8_t i8035_get_in2_bit6(const I8035 *m) {
 }
 
 #ifdef DK_CHECK
+/* Runs until it starts a beat, a pause or a grain of a growl, and says which. */
+int i8035_next_sound(I8035 *m, uint8_t *out) {
+    I8035State *s = &m->st;
+    for (long n = 0; n < 4000000; n++) {
+        uint16_t pc = s->pc;
+        uint8_t op = m->rom[pc];
+        int due = irq_due(s);
+        i8035_step(m);
+        if (due) continue;
+        if (op == 0x62u) {
+            out[0] = pc >= 0x67Bu;
+            out[1] = s->ram[6]; out[2] = s->ram[7];
+            out[3] = s->ram[30]; out[4] = s->ram[31];
+            out[5] = !(s->vp2 & 0x80u);
+            out[6] = s->f1;
+            return 1;
+        }
+        if (op == 0x39u && pc >= 0x706u) {
+            out[0] = 2; out[1] = s->dac;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* The interpreter, only in the build that checks the recompiled program. */
 int i8035_step(I8035 *m) {
     I8035State *s = &m->st;

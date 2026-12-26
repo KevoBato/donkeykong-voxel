@@ -13,6 +13,7 @@ mod lifts;
 mod mario;
 mod pies;
 mod setup;
+pub mod tunes;
 #[cfg(feature = "check")]
 pub mod compare;
 

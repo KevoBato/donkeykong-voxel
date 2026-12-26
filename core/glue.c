@@ -248,4 +248,14 @@ uint8_t dk_cpu_read(void *cpu, uint16_t a) { return rt_r8(cpu, a); }
 void dk_cpu_write(void *cpu, uint16_t a, uint8_t v) { rt_w8(cpu, a, v); }
 int dk_ready(const Dk *x) { return x->hw.nmi_mask; }
 uint64_t dk_cycles(const Dk *x) { return x->cpu.cycles; }
+#ifdef DK_CHECK
+int i8035_next_sound(I8035 *m, uint8_t *out);
+int dk_next_sound(Dk *x, uint8_t *out) { return i8035_next_sound(&x->audio.mcu, out); }
+void dk_ask_sound(Dk *x, int tune, int effects, int death)
+{
+    i8035_set_cmd(&x->audio.mcu, (uint8_t)tune);
+    for (int i = 0; i < 8; i++) i8035_set_6h_bit(&x->audio.mcu, (uint8_t)i, effects >> i & 1);
+    i8035_set_irq(&x->audio.mcu, death);
+}
+#endif
 void *dk_cpu(Dk *x) { return &x->cpu; }
