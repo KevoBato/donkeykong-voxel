@@ -65,6 +65,7 @@ void dkong_audio_reset(DkongAudio *a, uint64_t z80_cycles) {
     a->dc_prev_in = 0.0;
     a->dc_prev_out = 0.0;
     a->pcm_count = 0;
+    a->lost = 0;
     a->samples_generated = 0;
     a->peak_sample = 0;
 }
@@ -120,6 +121,16 @@ static void generate_sample(DkongAudio *a) {
     }
 }
 
+int dkong_audio_spend(DkongAudio *a, int used) {
+    a->mcu_cyc_accum -= (double)used;
+    a->sample_cyc_accum += (double)used;
+    while (a->sample_cyc_accum >= MCU_CYC_PER_SAMPLE * ((a->speed_ratio >= 0.85 && a->speed_ratio <= 1.15) ? a->speed_ratio : 1.0)) {
+        a->sample_cyc_accum -= MCU_CYC_PER_SAMPLE * ((a->speed_ratio >= 0.85 && a->speed_ratio <= 1.15) ? a->speed_ratio : 1.0);
+        generate_sample(a);
+    }
+    return a->mcu_cyc_accum >= 1.0;
+}
+
 void dkong_audio_catchup(DkongAudio *a, uint64_t z80_cycles) {
     if (!a->enabled) {
         a->last_z80_cycles = z80_cycles;
@@ -133,15 +144,14 @@ void dkong_audio_catchup(DkongAudio *a, uint64_t z80_cycles) {
     a->last_z80_cycles = z80_cycles;
 
     a->mcu_cyc_accum += (double)dz * Z80_TO_MCU_RATIO;
-    while (a->mcu_cyc_accum >= 1.0) {
-        int used = i8035_step(&a->mcu);
-        a->mcu_cyc_accum -= (double)used;
-        a->sample_cyc_accum += (double)used;
-
-        while (a->sample_cyc_accum >= MCU_CYC_PER_SAMPLE * ((a->speed_ratio >= 0.85 && a->speed_ratio <= 1.15) ? a->speed_ratio : 1.0)) {
-            a->sample_cyc_accum -= MCU_CYC_PER_SAMPLE * ((a->speed_ratio >= 0.85 && a->speed_ratio <= 1.15) ? a->speed_ratio : 1.0);
-            generate_sample(a);
-        }
+    if (a->mcu_cyc_accum < 1.0) return;
+#ifdef DK_CHECK
+    if (a->interpret) {
+        while (dkong_audio_spend(a, i8035_step(&a->mcu))) {}
+        return;
     }
+#endif
+#ifdef DK_RECOMPILED
+    dkong_sound_run(a);
+#endif
 }
-

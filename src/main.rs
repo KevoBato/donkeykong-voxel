@@ -70,6 +70,10 @@ fn main() {
     std::env::set_var("XMODIFIERS", "@im=none");
     // Before any window, so Windows doesn't rescale them.
     let monitor = monitor_size();
+    if !Game::is_recompiled() {
+        eprintln!("donkeykong: this copy was built without the game. Run tools/recompile.py with your dkong.zip, then build it again.");
+        std::process::exit(1);
+    }
     let roms = load_roms();
     let home = rom::data();
     let (settings_file, scores_file) = (home.join(settings::FILE), home.join(settings::SCORES_FILE));
@@ -99,6 +103,9 @@ fn main() {
     if let Some(i) = args.iter().position(|a| a == "--shots") {
         let gpu = gpu.as_mut().expect("--shots needs the graphics card");
         return shots(&args[i + 1..], &mut game, gpu);
+    }
+    if let Some(i) = args.iter().position(|a| a == "--phone-shots") {
+        return phone_shots(&args[i + 1..], &roms, gpu.as_mut().expect("--phone-shots needs the graphics card"));
     }
     if settings.fullscreen {
         set_fullscreen(window.get_window_handle().cast(), true, &mut windowed);
@@ -180,6 +187,43 @@ fn shots(args: &[String], game: &mut Game, gpu: &mut Gpu) {
         }
     }
     println!("{}: slowest tick took {slowest:?}", gpu.name());
+}
+
+/// `--phone-shots FOLDER WIDTH HEIGHT` plays as a phone would and saves each
+/// view, the menu and the picture the app draws without a ROM.
+fn phone_shots(args: &[String], roms: &Roms, gpu: &mut Gpu) {
+    use donkeykong_voxel::mobile::{Input, Phone};
+    let (folder, size) = (Path::new(&args[0]), (args[1].parse().expect("a width"), args[2].parse().expect("a height")));
+    let _ = std::fs::remove_file(folder.join(settings::FILE));
+    let mut phone = Phone::new(roms, folder);
+    let keep = |gpu: &mut Gpu, name: &str| {
+        let px = gpu.read_back().iter().map(|p| p | 0xFF00_0000).collect();
+        let png = donkeykong_voxel::png::encode(&donkeykong_voxel::png::Image { w: size.0, h: size.1, px });
+        save(&folder.join(format!("phone-{name}-{}x{}.png", size.0, size.1)), &png);
+    };
+    let play = |phone: &mut Phone, buttons: u32, left: (f32, f32), frames: u32| {
+        for _ in 0..frames {
+            let pad = PadState { buttons, left, ..PadState::default() };
+            phone.update(&Input { pad, ..Input::default() }, 1.0 / 60.0, size);
+        }
+    };
+    gpu.draw_scene(&donkeykong_voxel::gallery::frame(size));
+    keep(gpu, "draw-test");
+    play(&mut phone, pad::A, (0.0, 0.0), 3);
+    while phone.game().peek(0x600A) != 12 || !phone.playing() {
+        play(&mut phone, 0, (0.0, 0.0), 1);
+    }
+    play(&mut phone, 0, (0.0, 0.0), 240);
+    for name in ["voxel", "first", "third", "classic"] {
+        play(&mut phone, 0, (0.7, 0.0), 20);
+        play(&mut phone, 0, (0.0, 0.0), 30);
+        phone.draw(gpu);
+        keep(gpu, name);
+        play(&mut phone, pad::RB, (0.0, 0.0), 1);
+    }
+    play(&mut phone, pad::BACK, (0.0, 0.0), 2);
+    phone.draw(gpu);
+    keep(gpu, "menu");
 }
 
 #[allow(clippy::too_many_arguments)]

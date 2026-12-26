@@ -20,9 +20,11 @@ struct Dk {
     DkongAudio audio;
     uint8_t rom[0x4000];
     uint8_t switches;
+#ifdef DK_CHECK
     int interpret;
-    uint64_t frame_end;
     DkStep step;
+#endif
+    uint64_t frame_end;
     uint64_t gaps;
     uint16_t last_gap;
 };
@@ -39,15 +41,17 @@ int dk_recompiled(void)
 /* The hardware's pointer to its owner is the CPU's `user`, so go by place. */
 static Dk *owner(Z80CPU *c) { return (Dk *)(void *)c; }
 
+#ifdef DK_CHECK
 static int gap(Z80CPU *c, uint16_t pc)
 {
     Dk *x = owner(c);
-    if (!x->interpret) {
+    if (!(x->interpret & 1)) {
         x->gaps++;
         x->last_gap = pc;
     }
     return x->step(c, pc);
 }
+#endif
 
 void dk_restart(Dk *x)
 {
@@ -59,7 +63,10 @@ void dk_restart(Dk *x)
     dkong_audio_reset(&x->audio, 0);
     x->hw.audio = &x->audio;
     dkong_hw_attach(&x->cpu, &x->hw);
+#ifdef DK_CHECK
     x->cpu.ram_exec = gap;
+    x->audio.interpret = x->interpret & 2;
+#endif
     x->frame_end = 0;
 }
 
@@ -71,8 +78,13 @@ Dk *dk_new(const uint8_t *p, uint8_t switches, DkStep step, int interpret)
     dkong_audio_init(&x->audio, p + 0x4000, p + 0x4800);
     dkong_video_init(&x->video, p + 0x5000, p + 0x6000, p + 0x8000);
     x->switches = switches;
+#ifdef DK_CHECK
     x->step = step;
-    x->interpret = interpret || !dk_recompiled();
+    x->interpret = interpret;
+#else
+    (void)step;
+    (void)interpret;
+#endif
     dk_restart(x);
     return x;
 }
@@ -80,6 +92,7 @@ Dk *dk_new(const uint8_t *p, uint8_t switches, DkStep step, int interpret)
 void dk_free(Dk *x) { free(x); }
 void dk_switches(Dk *x, uint8_t switches) { x->hw.dsw0 = x->switches = switches; }
 
+#ifdef DK_CHECK
 static void interpret(Z80CPU *c, uint64_t until)
 {
     while (!c->stop && c->cycles < until) {
@@ -103,15 +116,22 @@ static void interpret(Z80CPU *c, uint64_t until)
     }
 }
 
+#endif
+
 void dk_run(Dk *x, uint64_t until)
 {
-#ifdef DK_RECOMPILED
-    if (!x->interpret) {
-        game_z80_run(&x->cpu, until);
+#ifdef DK_CHECK
+    if (x->interpret & 1) {
+        interpret(&x->cpu, until);
         return;
     }
 #endif
-    interpret(&x->cpu, until);
+#ifdef DK_RECOMPILED
+    game_z80_run(&x->cpu, until);
+#else
+    (void)until;
+    x->cpu.stop = 1;
+#endif
 }
 
 void dk_begin(Dk *x, uint8_t in0, uint8_t in2)
@@ -128,6 +148,18 @@ void dk_frame(Dk *x, uint8_t in0, uint8_t in2)
     dk_begin(x, in0, in2);
     dk_run(x, x->frame_end);
     dkong_audio_catchup(&x->audio, x->cpu.cycles);
+    if (x->cpu.stop || x->audio.lost) {
+        /* A program gone astray: the arcade board's watchdog restarts it too. */
+        x->gaps++;
+        x->last_gap = x->audio.lost ? x->audio.mcu.st.pc : x->cpu.pc;
+        dk_restart(x);
+    }
+}
+
+size_t dk_sound_state(const Dk *x, const void **at)
+{
+    *at = &x->audio.mcu.st;
+    return sizeof x->audio.mcu.st;
 }
 
 const uint32_t *dk_draw(Dk *x)

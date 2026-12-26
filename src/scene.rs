@@ -68,6 +68,8 @@ pub struct Frame {
     pub bar_scale: usize,
     /// The arcade picture for the map, and its window pixels to a pixel.
     pub radar: Option<(Arc<Vec<u32>>, f32)>,
+    /// Window pixels at the right to keep the map out of.
+    pub margin: usize,
 }
 
 /// One of the machine's sprites, as it is shown.
@@ -787,7 +789,7 @@ impl Scene {
         let radar_scale = (h as f32 * 0.36 / H as f32).min(w as f32 * 0.25 / W as f32);
         let radar = (radar && ride > 0.5).then(|| (self.picture.clone(), radar_scale));
         let sun = [-0.35, -0.75, 0.7 - 0.25 * ride * first];
-        Frame { size, camera: camera.rows(), eye: camera.eye, stars, solids, shadows, sun, lights, glows, bars: self.bars.clone(), bar_scale, radar }
+        Frame { size, camera: camera.rows(), eye: camera.eye, stars, solids, shadows, sun, lights, glows, bars: self.bars.clone(), bar_scale, radar, margin: 0 }
     }
 }
 

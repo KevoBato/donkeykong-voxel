@@ -63,6 +63,14 @@ const ITEMS: [Item; 11] = [
     Item::Bonus, Item::FullScreen, Item::DeadZone, Item::Quit,
 ];
 
+/// Without what a phone has no use for.
+const TOUCH_ITEMS: [Item; 8] = [
+    Item::Resume, Item::NewGame(1), Item::NewGame(2), Item::View, Item::Radar, Item::Volume, Item::Lives, Item::Bonus,
+];
+
+const TOUCH_NOTES: [&str; 3] =
+    ["LEFT SIDE MOVES, RIGHT SIDE JUMPS", "1ST PERSON  UP AHEAD, DOWN TURN,", "            SIDES TAKE LADDERS"];
+
 const NOTES: [&str; 7] = [
     "MOVE   ARROWS OR LEFT STICK",
     "JUMP   SPACE, A, X OR TRIGGER",
@@ -87,6 +95,15 @@ impl Item {
             Self::FullScreen => "FULL SCREEN",
             Self::DeadZone => "STICK DEAD ZONE",
             Self::Quit => "QUIT",
+        }
+    }
+
+    /// Short enough to leave room for the arrows on a touch screen.
+    fn touch_label(self) -> &'static str {
+        match self {
+            Self::Radar => "MAP",
+            Self::Bonus => "BONUS AT",
+            _ => self.label(),
         }
     }
 
@@ -126,11 +143,15 @@ pub struct Menu {
     row: usize,
     /// Asked once whether to end the game in progress.
     sure: bool,
+    /// Laid out for fingers: see `for_touch`.
+    touch: bool,
 }
 
 /// Size of the menu in letters.
 const COLS: i32 = 34;
-const ROWS: i32 = 29;
+const ROWS: i32 = 30;
+/// The letters the arrows round a value are at, on a touch screen.
+const ARROWS: (i32, i32) = (15, 32);
 /// Where its lines start, in eighths of a letter.
 const FIRST_LINE: i32 = 27;
 
@@ -142,12 +163,52 @@ fn place(w: usize, h: usize) -> (i32, i32, i32) {
 }
 
 impl Menu {
+    /// A menu for a touch screen, used with `tap`.
+    pub fn for_touch() -> Self {
+        Self { touch: true, ..Self::default() }
+    }
+
+    fn items(&self) -> &'static [Item] {
+        if self.touch { &TOUCH_ITEMS } else { &ITEMS }
+    }
+
+    fn line_height(&self) -> i32 {
+        if self.touch { 20 } else { 11 }
+    }
+
+    /// Handles a tap at `x`, `y` on a `w` by `h` screen. A tap on a line
+    /// chooses it, or steps its setting: back near the left arrow, forward
+    /// anywhere else. A tap outside the menu closes it.
+    pub fn tap(&mut self, (x, y): (i32, i32), (w, h): (usize, usize), s: &mut Settings, playing: bool) -> Option<Action> {
+        if !self.open {
+            return None;
+        }
+        let (k, left, top) = place(w, h);
+        if x < left || y < top || x >= left + COLS * 8 * k || y >= top + ROWS * 8 * k {
+            return self.press(BACK, s, playing);
+        }
+        let (col, row) = ((x - left) / k, (y - top) / k);
+        let step = self.line_height();
+        let line = (row - FIRST_LINE + (step - 8) / 2).div_euclid(step);
+        let line = usize::try_from(line).ok().filter(|l| *l < self.items().len())?;
+        let item = self.items()[line];
+        if self.row != line {
+            (self.row, self.sure) = (line, false);
+        }
+        if item.value(s).is_none() {
+            return self.press(CHOOSE, s, playing);
+        }
+        let middle = (ARROWS.0 + ARROWS.1 + 1) * 4;
+        item.change(s, if (ARROWS.0 * 8 - 12..middle).contains(&col) { -1 } else { 1 });
+        None
+    }
+
     pub fn is_open(&self) -> bool {
         self.open
     }
 
     pub fn open(&mut self) {
-        *self = Self { open: true, ..Self::default() };
+        *self = Self { open: true, touch: self.touch, ..Self::default() };
     }
 
     /// Handles presses. `playing` means a game is in progress, which ending
@@ -159,8 +220,8 @@ impl Menu {
             }
             return None;
         }
-        let count = ITEMS.len();
-        let item = ITEMS[self.row];
+        let count = self.items().len();
+        let item = self.items()[self.row];
         if pressed & (UP | DOWN) != 0 {
             self.sure = false;
         }
@@ -216,22 +277,26 @@ impl Menu {
         let middle = |t: &str| (COLS - t.chars().count() as i32) * 4;
         text("DONKEY KONG", middle("DONKEY KONG"), 8, red);
         let mut y = FIRST_LINE;
-        for (i, item) in ITEMS.iter().enumerate() {
+        for (i, item) in self.items().iter().enumerate() {
             let chosen = i == self.row;
             let rgb = if chosen { yellow } else { white };
             if chosen {
                 text(">", 8, y, red);
             }
-            text(if chosen && self.sure { "PRESS AGAIN TO END THIS GAME" } else { item.label() }, 20, y, rgb);
+            text(if chosen && self.sure { "PRESS AGAIN TO END THIS GAME" } else if self.touch { item.touch_label() } else { item.label() }, 20, y, rgb);
             let colour = if chosen { yellow } else { blue };
-            if let Some(v) = item.value(s) {
+            if let (Some(v), true) = (item.value(s), self.touch) {
+                text("<", ARROWS.0 * 8, y, colour);
+                text(">", ARROWS.1 * 8, y, colour);
+                text(&v, (ARROWS.0 + ARROWS.1 + 1 - v.chars().count() as i32) * 4, y, colour);
+            } else if let Some(v) = item.value(s) {
                 let v = if chosen { format!("< {v} >") } else { format!("{v}  ") };
                 text(&v, (COLS - 1 - v.chars().count() as i32) * 8, y, colour);
             }
-            y += 11;
+            y += self.line_height();
         }
         y += 4;
-        for note in NOTES {
+        for note in if self.touch { &TOUCH_NOTES[..] } else { &NOTES[..] } {
             text(note, 8, y, grey);
             y += 10;
         }
@@ -257,6 +322,7 @@ fn shape(game: &Game, c: char) -> [[bool; 8]; 8] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::View;
 
     #[test]
     fn every_setting_can_be_changed_and_back() {
@@ -286,10 +352,37 @@ mod tests {
     }
 
     #[test]
+    fn taps_choose_lines_and_step_values() {
+        let (mut m, mut s) = (Menu::for_touch(), Settings::default());
+        // Letters are three pixels big here, and the menu starts at (0, 0).
+        let size = (COLS as usize * 24, ROWS as usize * 24);
+        let at = |line: i32, col: i32| (col * 24 + 12, (FIRST_LINE + line * 20 + 4) * 3);
+        m.open();
+        assert_eq!(m.tap(at(3, 31), size, &mut s, true), None);
+        assert_eq!(s.view, View::First);
+        m.tap(at(3, 16), size, &mut s, true);
+        m.tap(at(3, 16), size, &mut s, true);
+        assert_eq!(s.view, View::Classic);
+        // The same place goes on the same way, whatever the value's length.
+        for view in [View::Third, View::First, View::Voxel, View::Classic] {
+            m.tap(at(3, 18), size, &mut s, true);
+            assert_eq!(s.view, view);
+        }
+        assert_eq!(m.tap(at(1, 4), size, &mut s, true), None, "asks first");
+        assert_eq!(m.tap(at(1, 4), size, &mut s, true), Some(Action::NewGame(1)));
+        m.open();
+        m.tap((-5, 10), size, &mut s, true);
+        assert!(!m.is_open());
+        assert!(FIRST_LINE + TOUCH_ITEMS.len() as i32 * 20 + TOUCH_NOTES.len() as i32 * 10 <= ROWS * 8 - 10);
+    }
+
+    #[test]
     fn all_text_fits() {
-        assert!(NOTES.iter().all(|n| n.len() <= 33));
+        assert!(NOTES.iter().chain(&TOUCH_NOTES).all(|n| n.len() <= 33));
         let s = Settings { bonus: 3, ..Settings::default() };
         for item in ITEMS {
+            let arrows = TOUCH_ITEMS.contains(&item) && item.value(&s).is_some();
+            assert!(!arrows || 20 + item.touch_label().len() as i32 * 8 <= ARROWS.0 * 8, "{item:?}");
             assert!(3 + item.label().len() + item.value(&s).map_or(0, |v| v.len() + 4) < 34, "{item:?}");
         }
     }

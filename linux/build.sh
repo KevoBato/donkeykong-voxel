@@ -4,8 +4,8 @@
 #   linux/build.sh
 # Run it on Ubuntu 22.04, or in its container: a program built on a newer
 # system doesn't start on older ones.
-# With core/gen there, or without DK_NO_RECOMPILED=1, the AppImage has code
-# made from the ROM in it: for your own machines only, never to be published.
+# Run tools/recompile.py first. The AppImage then has code made from the ROM in
+# it: for your own machines only, never to be published.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

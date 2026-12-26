@@ -4,7 +4,10 @@ use std::ffi::c_void;
 use std::ptr::NonNull;
 
 use crate::rom::{Roms, SIZE};
-use crate::z80::{self, Bus, Z80};
+
+/// Running it in interpreters, to check the recompiled programs against.
+#[cfg(feature = "check")]
+mod check;
 
 pub const W: usize = 224;
 pub const H: usize = 256;
@@ -40,10 +43,11 @@ struct Dk {
     _private: [u8; 0],
 }
 
-const REGS: usize = 14;
+/// Runs one instruction in the interpreter; None outside the build that checks.
+type Step = Option<extern "C" fn(*mut c_void, u16) -> i32>;
 
 extern "C" {
-    fn dk_new(roms: *const u8, switches: u8, step: extern "C" fn(*mut c_void, u16) -> i32, interpret: i32) -> *mut Dk;
+    fn dk_new(roms: *const u8, switches: u8, step: Step, interpret: i32) -> *mut Dk;
     fn dk_free(x: *mut Dk);
     fn dk_recompiled() -> i32;
     fn dk_restart(x: *mut Dk);
@@ -59,58 +63,6 @@ extern "C" {
     fn dk_colour(x: *const Dk, set: i32, pen: i32) -> u32;
     fn dk_latches(x: *const Dk) -> i32;
     fn dk_gaps(x: *const Dk, last: *mut u16) -> u64;
-    fn dk_cpu_get(cpu: *const c_void, regs: *mut u16);
-    fn dk_cpu_set(cpu: *mut c_void, regs: *const u16, cycles: u32);
-    fn dk_cpu_read(cpu: *mut c_void, addr: u16) -> u8;
-    fn dk_cpu_write(cpu: *mut c_void, addr: u16, value: u8);
-    fn dk_begin(x: *mut Dk, in0: u8, in2: u8);
-    fn dk_run(x: *mut Dk, until: u64);
-    fn dk_cycles(x: *const Dk) -> u64;
-    fn dk_cpu(x: *mut Dk) -> *mut c_void;
-}
-
-struct Board(*mut c_void);
-
-// SAFETY: a `Board` is only made in `step`, from the pointer the core passed.
-impl Bus for Board {
-    fn read(&mut self, at: u16) -> u8 {
-        unsafe { dk_cpu_read(self.0, at) }
-    }
-    fn write(&mut self, at: u16, value: u8) {
-        unsafe { dk_cpu_write(self.0, at, value) }
-    }
-}
-
-fn unpack(r: &[u16; REGS]) -> Z80 {
-    let [af, bc, de, hl, af2, bc2, de2, hl2] = std::array::from_fn(|i| r[i].to_be_bytes());
-    Z80 {
-        a: af[0], f: af[1], b: bc[0], c: bc[1], d: de[0], e: de[1], h: hl[0], l: hl[1],
-        a_alt: af2[0], f_alt: af2[1], b_alt: bc2[0], c_alt: bc2[1], d_alt: de2[0], e_alt: de2[1], h_alt: hl2[0], l_alt: hl2[1],
-        ix: r[8], iy: r[9], sp: r[10], pc: r[11],
-        i: (r[12] >> 8) as u8, r: r[12] as u8,
-        iff1: r[13] & 1 != 0, iff2: r[13] & 2 != 0, halted: r[13] & 4 != 0, im: (r[13] >> 3) as u8,
-    }
-}
-
-fn pack(c: &Z80) -> [u16; REGS] {
-    let pair = |high: u8, low: u8| u16::from_be_bytes([high, low]);
-    [
-        pair(c.a, c.f), pair(c.b, c.c), pair(c.d, c.e), pair(c.h, c.l),
-        pair(c.a_alt, c.f_alt), pair(c.b_alt, c.c_alt), pair(c.d_alt, c.e_alt), pair(c.h_alt, c.l_alt),
-        c.ix, c.iy, c.sp, c.pc, pair(c.i, c.r),
-        u16::from(c.iff1) | u16::from(c.iff2) << 1 | u16::from(c.halted) << 2 | u16::from(c.im) << 3,
-    ]
-}
-
-/// Runs one instruction for the core.
-extern "C" fn step(cpu: *mut c_void, _pc: u16) -> i32 {
-    let mut regs = [0; REGS];
-    // SAFETY: the core passes its own processor, and `regs` has room.
-    unsafe { dk_cpu_get(cpu, regs.as_mut_ptr()) };
-    let mut state = unpack(&regs);
-    let Ok(cycles) = z80::step(&mut state, &mut Board(cpu)) else { return 0 };
-    unsafe { dk_cpu_set(cpu, pack(&state).as_ptr(), cycles) };
-    1
 }
 
 /// Lives, and the scores that win another, as the cabinet's switches give them.
@@ -121,14 +73,6 @@ pub const BONUSES: [(u32, u8); 4] = [(7_000, 0), (10_000, 4), (15_000, 8), (20_0
 /// cabinet, one coin a game.
 fn switches(lives: usize, bonus: usize) -> u8 {
     0x80 | LIVES[lives].1 | BONUSES[bonus].1
-}
-
-/// Which program runs the game.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Engine {
-    /// The recompiled one, if this was built with it.
-    Recompiled,
-    Interpreter,
 }
 
 pub struct Game {
@@ -142,20 +86,21 @@ pub struct Game {
 // `power_on` to `drop`, and the core keeps no state outside it.
 impl Game {
     /// A machine just switched on.
-    pub fn power_on(roms: &Roms, lives: usize, bonus: usize, engine: Engine) -> Self {
+    fn power_on(roms: &Roms, lives: usize, bonus: usize, step: Step, interpret: i32) -> Self {
         assert_eq!(roms.0.len(), SIZE);
-        let x = unsafe { dk_new(roms.0.as_ptr(), switches(lives, bonus), step, i32::from(engine == Engine::Interpreter)) };
+        let x = unsafe { dk_new(roms.0.as_ptr(), switches(lives, bonus), step, interpret) };
         Self { core: NonNull::new(x).expect("enough memory for the game"), heard: Vec::new(), stale: false }
     }
 
     /// A machine at its title screen.
     pub fn new(roms: &Roms, lives: usize, bonus: usize) -> Self {
-        let mut game = Self::power_on(roms, lives, bonus, Engine::Recompiled);
+        let mut game = Self::power_on(roms, lives, bonus, None, 0);
         game.start_up(None);
         game
     }
 
-    /// Whether this was built with the recompiled program.
+    /// Whether this was built with the recompiled programs. Without them there
+    /// is no game to play.
     pub fn is_recompiled() -> bool {
         unsafe { dk_recompiled() != 0 }
     }
@@ -277,7 +222,7 @@ impl Game {
         unsafe { dk_latches(self.core.as_ptr()) & 8 != 0 }
     }
 
-    /// How many instructions the recompiled program lacked, and where the last was.
+    /// How often a program went where the recompiled one has nothing, and where last.
     pub fn gaps(&self) -> (u64, u16) {
         let mut last = 0;
         (unsafe { dk_gaps(self.core.as_ptr(), &mut last) }, last)
@@ -316,26 +261,6 @@ impl Game {
     /// 4 rivets): for tests.
     pub fn set_level_kind(&mut self, kind: u8) {
         self.poke(0x6227, kind);
-    }
-
-    /// Starts a tick for `run_to`, which goes on with it: for tests.
-    pub fn begin(&mut self, buttons: u8) {
-        let (in0, in2) = Self::ports(buttons);
-        unsafe { dk_begin(self.core.as_ptr(), in0, in2) }
-    }
-
-    pub fn run_to(&mut self, cycles: u64) {
-        unsafe { dk_run(self.core.as_ptr(), cycles) }
-    }
-
-    pub fn cycles(&self) -> u64 {
-        unsafe { dk_cycles(self.core.as_ptr()) }
-    }
-
-    pub fn processor(&mut self) -> Z80 {
-        let mut regs = [0; REGS];
-        unsafe { dk_cpu_get(dk_cpu(self.core.as_ptr()), regs.as_mut_ptr()) };
-        unpack(&regs)
     }
 }
 
@@ -388,12 +313,6 @@ mod tests {
     fn the_usual_switches_are_the_cabinets_own() {
         assert_eq!(switches(0, 0), 0x80);
         assert_eq!(switches(3, 3), 0x8F);
-    }
-
-    #[test]
-    fn registers_survive_the_trip() {
-        let regs = std::array::from_fn(|i| if i == 13 { 0b10101 } else { 0x1234 + i as u16 * 0x101 });
-        assert_eq!(pack(&unpack(&regs)), regs);
     }
 
     #[test]

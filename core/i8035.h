@@ -52,7 +52,9 @@ typedef struct {
 } I8035;
 
 void    i8035_reset(I8035 *m);
+#ifdef DK_CHECK
 int     i8035_step(I8035 *m);
+#endif
 
 void    i8035_set_cmd(I8035 *m, uint8_t val);
 void    i8035_set_6h_bit(I8035 *m, uint8_t bit, uint8_t val);

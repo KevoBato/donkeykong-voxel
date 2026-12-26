@@ -37,6 +37,11 @@ typedef struct DkongAudio {
     int      muted;
     double   speed_ratio;
 
+    /* Set when the sound program goes where the recompiled one has nothing. */
+    int      lost;
+    /* Runs the interpreter instead; only in the build that checks. */
+    int      interpret;
+
     /* Diagnostics */
     uint64_t samples_generated;
     int16_t  peak_sample;
@@ -46,6 +51,12 @@ typedef struct DkongAudio {
 void dkong_audio_init(DkongAudio *a, const uint8_t *s_3i, const uint8_t *s_3j);
 void dkong_audio_reset(DkongAudio *a, uint64_t z80_cycles);
 void dkong_audio_catchup(DkongAudio *a, uint64_t z80_cycles);
+/* Takes `used` cycles of the sound processor's time, making the samples due.
+   Returns whether there is time for another instruction. */
+int  dkong_audio_spend(DkongAudio *a, int used);
+/* The recompiled sound program, from tools/recompile.py: runs until its time
+   is up. */
+void dkong_sound_run(DkongAudio *a);
 void dkong_audio_set_discrete(DkongAudio *a, uint8_t bit_idx, uint8_t val);
 
 #ifdef __cplusplus

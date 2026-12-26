@@ -28,6 +28,7 @@ fn start(game: &mut Game, players: u8) {
     assert!(game.playing(), "the game did not start");
 }
 
+#[cfg(feature = "check")]
 /// A made-up player, a different one for each `seed`, who puts in a coin
 /// whenever the game is over.
 struct Player {
@@ -36,6 +37,7 @@ struct Player {
     left: u32,
 }
 
+#[cfg(feature = "check")]
 impl Player {
     fn new(seed: u32) -> Self {
         Self { seed: seed.wrapping_mul(0x9E37_79B9) | 1, held: 0, left: 0 }
@@ -63,6 +65,7 @@ impl Player {
 
 /// The recompiled program and the interpreter, side by side: the same
 /// registers and time after every block, and the same memory after every tick.
+#[cfg(feature = "check")]
 #[test]
 #[ignore = "needs roms/dkong.zip and core/gen"]
 fn the_recompiled_program_matches_the_interpreter() {
@@ -70,8 +73,8 @@ fn the_recompiled_program_matches_the_interpreter() {
     let roms = roms();
     let (mut blocks, mut gaps) = (0u64, 0);
     for seed in 0..6u32 {
-        let mut ours = Game::power_on(&roms, seed as usize % 4, 0, Engine::Recompiled);
-        let mut theirs = Game::power_on(&roms, seed as usize % 4, 0, Engine::Interpreter);
+        let mut ours = Game::recompiled(&roms, seed as usize % 4, 0);
+        let mut theirs = Game::interpreted(&roms, seed as usize % 4, 0);
         let mut player = Player::new(seed + 1);
         for t in 0..20_000u32 {
             let held = player.buttons(t, ours.playing());
@@ -101,7 +104,51 @@ fn the_recompiled_program_matches_the_interpreter() {
         gaps += ours.gaps().0;
         println!("seed {seed}: level kind {}, last gap {:04X}", ours.peek(0x6227), ours.gaps().1);
     }
-    println!("{blocks} blocks the same; the interpreter filled in {gaps} instructions");
+    println!("{blocks} blocks the same");
+    assert_eq!(gaps, 0, "instructions the recompiled program lacks");
+}
+
+/// The two sound programs side by side, while games are played and while every
+/// sound the board can be asked for is, alone and cut short by others.
+#[cfg(feature = "check")]
+#[test]
+#[ignore = "needs roms/dkong.zip and core/gen"]
+fn the_recompiled_sound_matches_the_interpreter() {
+    assert!(Game::is_recompiled(), "run tools/recompile.py first");
+    let roms = roms();
+    let (mut samples, mut instructions) = (0u64, std::collections::HashSet::new());
+    for seed in 0..12u32 {
+        let mut ours = Game::recompiled(&roms, 0, 0);
+        let mut theirs = Game::sound_interpreted(&roms, 0, 0);
+        let (mut player, mut asks) = (Player::new(seed + 1), Player::new(seed + 100));
+        for t in 0..20_000u32 {
+            let held = player.buttons(t, ours.playing());
+            if (2..6).contains(&seed) && ours.peek(0x6005) == 3 && ours.peek(0x600A) == 8 {
+                for g in [&mut ours, &mut theirs] {
+                    g.set_level_kind((seed - 1) as u8);
+                }
+            }
+            // From the seventh on, the board is asked for sounds at random as well.
+            if seed >= 6 && t % (8 << (seed - 6)) == 0 {
+                asks.buttons(t, true);
+                asks.left = 0;
+                let r = asks.seed;
+                let (at, value) = [(0x7C00, r as u8 & 15), (0x7D00 + (r >> 4 & 7) as u16, (r >> 7) as u8 & 1), (0x7D80, (r >> 7) as u8 & 1)]
+                    [(r >> 9) as usize % 3];
+                ours.write_board(at, value);
+                theirs.write_board(at, value);
+            }
+            ours.tick(held);
+            theirs.tick(held);
+            assert!(ours.sound() == theirs.sound(), "seed {seed} tick {t}");
+            assert!(ours.sound_state() == theirs.sound_state(), "seed {seed} tick {t}: the sound processor differs");
+            samples += ours.sound().len() as u64;
+            // Its place in the program comes after its 64 bytes of memory.
+            instructions.insert(u16::from_ne_bytes([ours.sound_state()[64], ours.sound_state()[65]]));
+        }
+        assert_eq!(ours.gaps().0, 0);
+    }
+    println!("{samples} samples the same, stopping at {} different places", instructions.len());
 }
 
 #[test]
@@ -202,4 +249,50 @@ fn the_menu_draws_over_the_game() {
     menu.draw(&Settings::default(), Some("XBOX"), &game, out, w, h);
     assert!(out.iter().filter(|p| **p == 0xFFDE00).count() > 100);
     save("menu.png", w, h, out);
+}
+
+/// Plays with touches, as the iPhone app passes them on.
+#[test]
+#[ignore = "needs roms/dkong.zip and core/gen"]
+fn a_phone_plays_with_touches() {
+    use donkeykong_voxel::{mobile::{Input, Phone}, pad::{self, PadState}, settings::View};
+    let folder = std::env::temp_dir().join(format!("donkeykong-phone-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut phone = Phone::new(&roms(), &folder);
+    let touch = |phone: &mut Phone, buttons: u32, stick: (f32, f32), tap: Option<(i32, i32)>, frames: u32| {
+        for i in 0..frames {
+            let pad = PadState { buttons, left: stick, ..PadState::default() };
+            phone.update(&Input { pad, tap: tap.filter(|_| i == 0), margin: 0 }, 1.0 / 60.0, (828, 1064));
+        }
+    };
+    touch(&mut phone, 0, (0.0, 0.0), None, 60);
+    touch(&mut phone, pad::A, (0.0, 0.0), None, 3);
+    touch(&mut phone, 0, (0.0, 0.0), None, 60);
+    assert!(phone.playing(), "the jump button starts a game");
+    // Past Kong's climb and "how high can you get".
+    for _ in 0..2000 {
+        if phone.game().peek(0x600A) == 12 {
+            break;
+        }
+        touch(&mut phone, 0, (0.0, 0.0), None, 1);
+    }
+    touch(&mut phone, 0, (0.0, 0.0), None, 30);
+    let from = phone.game().peek(0x6203);
+    touch(&mut phone, 0, (1.0, 0.0), None, 20);
+    assert!(phone.game().peek(0x6203) > from + 10, "the stick walks");
+    touch(&mut phone, pad::A, (0.0, 0.0), None, 4);
+    assert_eq!(phone.game().peek(0x6216), 1, "the button jumps");
+    touch(&mut phone, 0, (0.0, 0.0), None, 60);
+    // The menu stops the game; a tap beside it goes on.
+    touch(&mut phone, pad::BACK, (0.0, 0.0), None, 1);
+    assert!(phone.menu_open());
+    touch(&mut phone, 0, (0.0, 0.0), Some((1, 1)), 1);
+    assert!(!phone.menu_open());
+    // Leaving the app pauses, and the view chosen is remembered.
+    touch(&mut phone, pad::RB, (0.0, 0.0), None, 1);
+    phone.pause();
+    assert!(phone.menu_open());
+    let kept = donkeykong_voxel::settings::Settings::load(&folder.join(donkeykong_voxel::settings::FILE));
+    assert_eq!(kept.view, View::First);
+    std::fs::remove_dir_all(&folder).unwrap();
 }

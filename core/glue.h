@@ -1,6 +1,7 @@
 /* The game as Rust sees it (src/game.rs). */
 #ifndef GLUE_H
 #define GLUE_H
+#include <stddef.h>
 #include <stdint.h>
 
 typedef struct Dk Dk;
@@ -12,8 +13,9 @@ typedef int (*DkStep)(void *cpu, uint16_t pc);
    colour PROMs 0x300. */
 #define DK_ROM_SIZE (0x4000 + 0x1000 + 0x1000 + 0x2000 + 0x300)
 
-/* With `interpret`, `step` runs the whole program and not just the parts the
-   recompiled one lacks. */
+/* `step` and `interpret` are for the build that checks the recompiled programs
+   (DK_CHECK): then `interpret` runs the game (1), the sound program (2) or both (3) in
+   interpreters. */
 Dk *dk_new(const uint8_t *roms, uint8_t switches, DkStep step, int interpret);
 void dk_free(Dk *x);
 /* Whether core/gen was there to build. */
@@ -40,7 +42,7 @@ void dk_sprite_rgb(const Dk *x, int code, int colour, uint32_t *out);
 uint32_t dk_colour(const Dk *x, int set, int pen);
 /* The palette bank (bits 0-1), sprite bank (2) and flipped screen (3). */
 int dk_latches(const Dk *x);
-/* Instructions `step` ran because the recompiled program lacks them, and where last. */
+/* How often a program went where the recompiled one has nothing, and where last. */
 uint64_t dk_gaps(const Dk *x, uint16_t *last);
 
 /* For `step`: AF BC DE HL, the same again for the other set, IX IY SP PC,
@@ -51,6 +53,8 @@ void dk_cpu_set(void *cpu, const uint16_t *regs, uint32_t cycles);
 uint8_t dk_cpu_read(void *cpu, uint16_t addr);
 void dk_cpu_write(void *cpu, uint16_t addr, uint8_t value);
 
+/* The sound processor: its registers and memory. */
+size_t dk_sound_state(const Dk *x, const void **at);
 /* For checking one kind of processor against the other. */
 void dk_begin(Dk *x, uint8_t in0, uint8_t in2);
 void dk_run(Dk *x, uint64_t until);
