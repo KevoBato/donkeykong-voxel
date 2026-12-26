@@ -434,9 +434,9 @@ mod tests {
 
     #[test]
     fn missing_libraries_and_functions_are_reported() {
-        assert!(Library::open(&["libgalaga-no-such.so"]).is_none());
-        let c = Library::open(&["libgalaga-no-such.so", "libc.so.6"]).unwrap();
+        assert!(Library::open(&["libdonkeykong-no-such.so"]).is_none());
+        let c = Library::open(&["libdonkeykong-no-such.so", "libc.so.6"]).unwrap();
         // SAFETY: the function is never called.
-        assert!(unsafe { c.get::<unsafe extern "C" fn()>(c"galaga_no_such") }.is_err());
+        assert!(unsafe { c.get::<unsafe extern "C" fn()>(c"donkeykong_no_such") }.is_err());
     }
 }

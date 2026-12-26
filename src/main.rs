@@ -360,7 +360,7 @@ fn run(
                 m(0x6005), m(0x600A), m(0x6203), m(0x6205), m(0x6216), m(0x6215)
             );
             if line != logged {
-                let _ = writeln!(file, "{ticked} {line}");
+                let _ = writeln!(file, "{ticked} {line} drawn {drawn}");
                 logged = line;
             }
         }

@@ -2,7 +2,7 @@
 
 *An unofficial fan project, not affiliated with or endorsed by Nintendo. Made with the help of AI.*
 
-The 1981 arcade game on Windows, from your own `dkong.zip` (the MAME set `dkong`, US set 1). It has four
+The 1981 arcade game on Windows and Linux, from your own `dkong.zip` (the MAME set `dkong`, US set 1). It has four
 views: the classic picture, the whole level in voxels, third person and first person. The arcade program runs the game
 in all of them. **Local project: not published.**
 
@@ -31,6 +31,12 @@ program built with it.** Git ignores it, as it does the ROM and the screenshots.
 
 In first person, up walks ahead (or climbs up), down turns round and walks (or climbs down), and left or right takes a
 ladder on that side. The other views use the arcade's own directions.
+
+## Linux and Batocera
+
+`linux/build.sh` builds an AppImage in Ubuntu 22.04. With `core/gen` there it has code made from the ROM in it, so that
+one is for your own machines only. On Batocera it goes in `/userdata/system/add-ons/donkeykong-voxel`, and the two files
+in `linux/batocera` go in `roms/ports`. It uses `dkong.zip` from `roms/mame` or `roms/fbneo`. Hotkey and Start close it.
 
 ## Tests
 

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Donkey Kong Voxel
+Comment=The 1981 arcade game in 3D
+Exec=donkeykong-voxel
+Icon=donkeykong-voxel
+Categories=Game;ArcadeGame;
+Terminal=false

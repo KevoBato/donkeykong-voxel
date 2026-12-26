@@ -256,7 +256,7 @@ pub fn model(picture: &[u32], w: usize, h: usize, form: Form) -> Vec<f32> {
     };
     let (fine, deep) = match form {
         Form::Rounded | Form::Burning => (2, 7.0),
-        Form::Flat => (1, 0.0),
+        Form::Flat => (1, 1.0),
         Form::Deep(z) => (1, f32::from(z)),
         Form::Turned => (2, half_w),
     };
@@ -338,6 +338,14 @@ mod tests {
         let m = model(&[0xFFFF_FFFF; 64], 8, 8, Form::Turned);
         let most = |k: usize| m.chunks(FLOATS).map(|c| c[k]).fold(0.0, f32::max);
         assert_eq!((most(0), most(2)), (4.0, 4.0));
+    }
+
+    #[test]
+    fn flat_pictures_are_one_pixel_thick() {
+        let m = model(&[0xFFFFFF; 4], 2, 2, Form::Flat);
+        let z: Vec<f32> = m.chunks(FLOATS).map(|c| c[2]).collect();
+        assert!(!z.is_empty());
+        assert!(z.iter().all(|z| (0.0..=1.0).contains(z)));
     }
 
     #[test]
