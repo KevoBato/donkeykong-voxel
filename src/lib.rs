@@ -9,6 +9,7 @@ pub mod ios;
 pub mod linux;
 pub mod menu;
 pub mod mobile;
+pub mod native;
 pub mod pad;
 pub mod png;
 pub mod rom;

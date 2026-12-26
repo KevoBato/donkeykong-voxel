@@ -14,6 +14,7 @@ extern "C" {
     fn dk_begin(x: *mut Dk, in0: u8, in2: u8);
     fn dk_run(x: *mut Dk, until: u64);
     fn dk_cycles(x: *const Dk) -> u64;
+    fn dk_ready(x: *const Dk) -> i32;
     fn dk_cpu(x: *mut Dk) -> *mut c_void;
     fn dk_sound_state(x: *const Dk, at: *mut *const u8) -> usize;
 }
@@ -104,6 +105,11 @@ impl Game {
 
     pub fn cycles(&self) -> u64 {
         unsafe { dk_cycles(self.core.as_ptr()) }
+    }
+
+    /// Whether the last tick's work is done, so that the next can start.
+    pub fn is_ready(&self) -> bool {
+        unsafe { dk_ready(self.core.as_ptr()) != 0 }
     }
 
     pub fn processor(&mut self) -> Z80 {

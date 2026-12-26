@@ -246,5 +246,6 @@ void dk_cpu_set(void *cpu, const uint16_t *r, uint32_t cycles)
 
 uint8_t dk_cpu_read(void *cpu, uint16_t a) { return rt_r8(cpu, a); }
 void dk_cpu_write(void *cpu, uint16_t a, uint8_t v) { rt_w8(cpu, a, v); }
+int dk_ready(const Dk *x) { return x->hw.nmi_mask; }
 uint64_t dk_cycles(const Dk *x) { return x->cpu.cycles; }
 void *dk_cpu(Dk *x) { return &x->cpu; }
