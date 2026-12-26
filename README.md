@@ -7,7 +7,7 @@
 <p align="center"><strong>This project is made with the help of AI.</strong></p>
 
 The 1981 arcade game in 3D on Windows, Linux and iPhone: see the whole level in voxels, play in first or third person,
-or play it the original way. Bring your own `dkong.zip`. **This repository is private, and nothing here is published.**
+or play it the original way. Bring your own `dkong.zip`.
 
 - **Four views:** classic, voxel, first person and third person
 - **Controllers** on Windows, Linux and iPhone, and touch controls on iPhone
@@ -18,10 +18,11 @@ or play it the original way. Bring your own `dkong.zip`. **This repository is pr
 
 ## Quick start
 
-You need your own `dkong.zip` (the MAME set `dkong`, US set 1).
+Download the game from the [latest release](https://github.com/KevoBato/donkeykong-voxel/releases/latest). You also need your own `dkong.zip` (the MAME set
+`dkong`, US set 1).
 
-- **Windows:** put `dkong.zip` in `roms/` and run `cargo run --release`, or start the built program and choose the file
-  when it asks. It only asks once.
+- **Windows:** put `donkeykong-windows-x86_64.exe` in a folder of its own, start it, and choose your `dkong.zip` when it
+  asks. It only asks once.
 - **Linux and Batocera:** see [Linux](#linux).
 - **iPhone:** see [iPhone](#iphone).
 
@@ -72,7 +73,7 @@ are recognized by their contents, so their names don't matter.
 
 ## Linux
 
-`linux/build.sh` makes `target/linux/donkeykong-linux-x86_64.AppImage`, for 64-bit Intel and AMD computers with X11 or
+The release has `donkeykong-linux-x86_64.AppImage`, for 64-bit Intel and AMD computers with X11 or
 Wayland (through Xwayland) and glibc 2.35 or later. It uses a `dkong.zip` in its own folder or a `roms` folder there. If
 your system has no FUSE, add `--appimage-extract-and-run`.
 
@@ -90,14 +91,8 @@ your system has no FUSE, add `--appimage-extract-and-run`.
 
 ## iPhone
 
-The app needs iOS 15 or later. GitHub builds it without a ROM set, and this computer then adds yours:
-
-```sh
-gh workflow run "iPhone app"            # then download DonkeyKong-empty.ipa into ipa/
-python -I ios/finish.py ipa/DonkeyKong-empty.ipa ipa/DonkeyKong.ipa
-```
-
-Install `ipa/DonkeyKong.ipa` with a sideloading app such as iloader. It has the ROM in it: for your own devices only.
+The app needs iOS 15 or later. Install `donkeykong-iphone.ipa` from the release with a sideloading app such as iloader,
+and choose your `dkong.zip` when it first starts.
 
 | Touch | Action |
 | :--- | :--- |
@@ -124,8 +119,10 @@ and the arcade board's short stalls when it is busy.
 `cargo build --locked --release` needs only Rust. The 3D views need a graphics card with OpenGL 3.3.
 
 - **Linux:** on Ubuntu 22.04, or in its container, run `sudo linux/build.sh packages` once and then `linux/build.sh`.
+  It makes `target/linux/donkeykong-linux-x86_64.AppImage`.
 - **iPhone:** `bash ios/build.sh` on a Mac makes `target/ios/DonkeyKong-empty.ipa`; the "iPhone app" workflow builds the
-  same file on GitHub.
+  same file on GitHub. `python -I ios/finish.py ipa/DonkeyKong-empty.ipa ipa/DonkeyKong.ipa` can add your own ROM set to
+  it; never share that one.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the tests.
 

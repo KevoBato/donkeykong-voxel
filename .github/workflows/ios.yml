@@ -1,6 +1,6 @@
 name: iPhone app
 
-# Only when asked: a private repository has few free minutes on a Mac.
+# Only when asked. Releases build the app too, in release.yml.
 on:
   workflow_dispatch:
 
