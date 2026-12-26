@@ -1,8 +1,10 @@
-# Donkey Kong Voxel
+<h1 align="center">
+  <img src="docs/logo.png" alt="Donkey Kong Voxel, in voxel letters on a steel girder" width="480" />
+</h1>
 
-*An unofficial fan project, not affiliated with or endorsed by Nintendo.*
+<p align="center"><em>An unofficial fan project, not affiliated with or endorsed by Nintendo.</em></p>
 
-**This project is made with the help of AI.**
+<p align="center"><strong>This project is made with the help of AI.</strong></p>
 
 The 1981 arcade game in 3D on Windows, Linux and iPhone: see the whole level in voxels, play in first or third person,
 or play it the original way. Bring your own `dkong.zip`. **This repository is private, and nothing here is published.**
