@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="docs/logo.png" alt="Donkey Kong Voxel, in voxel letters on a steel girder" width="480" />
+  <img src="docs/logo.png" alt="Donkey Kong Voxel, in slanted voxel letters" width="760" />
 </h1>
 
 <p align="center"><em>An unofficial fan project, not affiliated with or endorsed by Nintendo.</em></p>
