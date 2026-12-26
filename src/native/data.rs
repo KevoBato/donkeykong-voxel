@@ -56,7 +56,8 @@ pub struct Data {
     pub messages: Vec<Message>,
     /// The high scores of a machine just switched on.
     pub scores: Vec<u8>,
-    /// What each kind of prize is worth.
+    /// What each kind of prize is worth: hundreds, thousands, and six more
+    /// that only the broken bonus of level 22 reaches.
     pub points: Vec<u32>,
     /// The kinds of level in the order they are played.
     pub order: Vec<u8>,
@@ -190,7 +191,7 @@ impl Data {
             pauline: r.sprites(0x3884),
             messages: messages.collect(),
             scores: rom[0x3565..0x3565 + 0xAA].to_vec(),
-            points: rom[0x3529..0x3565].chunks(3).map(|c| super::from_digits([c[0], c[1], c[2]])).collect(),
+            points: rom[0x3529..0x3529 + 26 * 3].chunks(3).map(|c| super::from_digits([c[0], c[1], c[2]])).collect(),
             order: r.until(0x3A65, 0x7F).to_vec(),
             levels: [0x3AE4, 0x3B5D, 0x3BE5, 0x3C8B].map(|a| r.shapes(a)),
             intro_level: r.shapes(0x380D),

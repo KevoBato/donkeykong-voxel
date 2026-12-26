@@ -107,6 +107,11 @@ impl Game {
         unsafe { dk_cycles(self.core.as_ptr()) }
     }
 
+    /// Changes a byte of the machine's memory.
+    pub fn change(&mut self, at: u16, value: u8) {
+        self.poke(at, value);
+    }
+
     /// Whether the last tick's work is done, so that the next can start.
     pub fn is_ready(&self) -> bool {
         unsafe { dk_ready(self.core.as_ptr()) != 0 }

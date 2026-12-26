@@ -14,7 +14,7 @@ mod mario;
 mod pies;
 mod setup;
 #[cfg(feature = "check")]
-mod compare;
+pub mod compare;
 
 pub use data::Data;
 
@@ -444,7 +444,7 @@ struct Level {
     bonus_for_blue: u8,
     bonus_ticks: u8,
     bonus_wait: u8,
-    /// What is shown, in hundreds.
+    /// What is shown, in hundreds: a digit in each half.
     bonus_shown: u8,
     bonus_gone: bool,
     time_up: u8,

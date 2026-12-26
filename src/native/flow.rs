@@ -274,12 +274,10 @@ impl World {
 
     /// Puts a score among the high scores if it is good enough.
     fn rank(&mut self, points: u32, whose: u8) {
-        let mut new = HighScore { name: [BLANK; 14], points, whose };
-        for line in self.table.iter_mut().rev() {
-            if new.points < line.points {
-                break;
-            }
-            std::mem::swap(line, &mut new);
+        let better = self.table.iter().take_while(|line| line.points > points).count();
+        if better < self.table.len() {
+            self.table[better..].rotate_right(1);
+            self.table[better] = HighScore { name: [BLANK; 14], points, whose };
         }
     }
 

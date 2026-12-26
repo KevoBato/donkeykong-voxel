@@ -2,7 +2,49 @@
 //! against the original with. Only for tests.
 use super::*;
 
+/// Something to change in the middle of a level, to see more of the game.
+#[derive(Clone, Copy, Debug)]
+pub enum Nudge {
+    Mario(u8, u8),
+    Hammer,
+    Level(u8),
+    Thousands(u8),
+    BonusLeft(u8),
+    RivetsLeft(u8),
+}
+
 impl World {
+    /// Does it here, and says what to change in the original's memory.
+    pub fn nudge(&mut self, n: Nudge) -> Vec<(u16, u8)> {
+        match n {
+            Nudge::Mario(x, y) => {
+                (self.mario.x, self.mario.y) = (x, y);
+                vec![(0x6203, x), (0x6205, y)]
+            }
+            Nudge::Hammer => {
+                (self.mario.hammer, self.level.hammers[0].taken) = (true, true);
+                vec![(0x6217, 1), (0x6681, 1)]
+            }
+            Nudge::Level(n) => {
+                self.turn.level = n;
+                vec![(0x6229, n)]
+            }
+            Nudge::Thousands(n) => {
+                self.scores[self.player] = u32::from(n) * 1000;
+                let at = 0x60B2 + 3 * self.player as u16;
+                to_digits(self.scores[self.player]).iter().enumerate().map(|(i, b)| (at + i as u16, *b)).collect()
+            }
+            Nudge::BonusLeft(n) => {
+                self.level.bonus = n;
+                vec![(0x62B1, n)]
+            }
+            Nudge::RivetsLeft(n) => {
+                self.level.rivets_left = n;
+                vec![(0x6290, n)]
+            }
+        }
+    }
+
     /// Addresses and what the original has there.
     pub fn as_memory(&self) -> Vec<(u16, u8)> {
         let mut out = Vec::new();
@@ -81,7 +123,7 @@ impl World {
         put(0x6382, &[u8::from(l.throw_wild) | u8::from(l.throw_skip) << 1 | u8::from(l.throw_blue) << 7]);
         put(0x6384, &[l.difficulty_ticks, l.intro_stage, l.time_up, l.time_up_wait, l.win_stage]);
         put(0x638A, &[l.title_wait]);
-        put(0x638C, &[bcd(l.bonus_shown), l.intro_bends, l.intro_row, l.throw_pose]);
+        put(0x638C, &[l.bonus_shown, l.intro_bends, l.intro_row, l.throw_pose]);
         put(0x6390, &[l.kong_beat, l.kong_beats.into(), l.throw_due.into(), l.throwing.into(), l.hammer_ticks, l.hammer_rounds]);
         put(0x6396, &[u8::from(l.spring_due) * 3]);
         put(0x6398, &[l.on_lift.into()]);

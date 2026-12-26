@@ -24,7 +24,11 @@ impl World {
             Task::Credits if self.demo => self.write_credits(),
             Task::Credits => {}
             Task::CountBonus => self.count_bonus(),
-            Task::WinBonus => self.add_points(u32::from(self.level.bonus_shown) * 100),
+            Task::WinBonus => {
+                let shown = usize::from(self.level.bonus_shown);
+                self.add_points(self.data.points[shown & 15]);
+                self.add_points(self.data.points[10 + (shown >> 4)]);
+            }
             Task::Lives(hidden) => self.show_lives(hidden),
         }
     }
@@ -86,17 +90,28 @@ impl World {
     fn count_bonus(&mut self) {
         let l = &mut self.level;
         if l.bonus_shown != 0 {
-            l.bonus_shown -= 1;
+            let less = l.bonus_shown - 1;
+            // Keeps both digits below 10, though level 22 starts with more.
+            let low = if l.bonus_shown & 15 == 0 || less & 15 > 9 { 6 } else { 0 };
+            l.bonus_shown = less - low - if less > 0x99 { 0x60 } else { 0 };
             l.bonus_gone |= l.bonus_shown == 0;
         } else if l.bonus_gone {
             return;
         } else {
-            l.bonus_shown = l.bonus_start;
+            // Tens of it are taken off until none is left. From level 22 on it
+            // is no longer a number of tens, and what comes out is nonsense:
+            // the famous end of the game.
+            let (mut tens, mut left) = (0u8, l.bonus_start);
+            while tens == 0 || left != 0 {
+                tens = tens.wrapping_add(1);
+                left = left.wrapping_sub(10);
+            }
+            l.bonus_shown = tens.rotate_left(4);
             for (i, column) in self.data.bonus_box.iter().enumerate() {
                 self.tiles[at(26, 5) + i * 32..][..3].copy_from_slice(column);
             }
         }
-        let (tens, ones) = (self.level.bonus_shown / 10, self.level.bonus_shown % 10);
+        let (tens, ones) = (self.level.bonus_shown >> 4, self.level.bonus_shown & 15);
         if tens == 0 {
             // Hurry: other music, and the number in red.
             self.sounds.background = 3;
