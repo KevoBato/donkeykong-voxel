@@ -256,6 +256,7 @@ void dk_ask_sound(Dk *x, int tune, int effects, int death)
     i8035_set_cmd(&x->audio.mcu, (uint8_t)tune);
     for (int i = 0; i < 8; i++) i8035_set_6h_bit(&x->audio.mcu, (uint8_t)i, effects >> i & 1);
     i8035_set_irq(&x->audio.mcu, death);
+    for (int i = 0; i < 3; i++) dkong_audio_set_discrete(&x->audio, (uint8_t)i, effects >> i & 1);
 }
 #endif
 void *dk_cpu(Dk *x) { return &x->cpu; }

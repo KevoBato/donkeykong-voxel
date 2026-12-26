@@ -96,14 +96,17 @@ impl Game {
         }
     }
 
-    /// Asks the original sound program for sounds, and what it plays next.
-    pub fn next_sound(&mut self, cues: &Cues) -> Sound {
-        let mut b = [0u8; 8];
+    /// Asks the original sound program for sounds.
+    pub fn ask_sound(&mut self, cues: &Cues) {
         let effects = cues.effects.iter().enumerate().map(|(i, on)| i32::from(*on) << i).sum();
-        unsafe {
-            dk_ask_sound(self.core.as_ptr(), i32::from(cues.tune), effects, i32::from(cues.death));
-            assert!(dk_next_sound(self.core.as_ptr(), b.as_mut_ptr()) != 0, "the sound program is stuck");
-        }
+        unsafe { dk_ask_sound(self.core.as_ptr(), i32::from(cues.tune), effects, i32::from(cues.death)) }
+    }
+
+    /// What it plays next.
+    pub fn next_sound(&mut self, cues: &Cues) -> Sound {
+        self.ask_sound(cues);
+        let mut b = [0u8; 8];
+        assert!(unsafe { dk_next_sound(self.core.as_ptr(), b.as_mut_ptr()) } != 0, "the sound program is stuck");
         match b[0] {
             0 => Sound::Rest,
             1 => Sound::Notes { first: u16::from_le_bytes([b[1], b[2]]), second: u16::from_le_bytes([b[3], b[4]]), fading: b[5] != 0, bright: b[6] != 0 },
