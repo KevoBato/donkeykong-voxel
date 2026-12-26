@@ -1,0 +1,14 @@
+/target/
+# Copyrighted arcade ROMs and pictures made from them
+/roms/
+*.zip
+*.7z
+/screenshots/
+/donkeykong-settings.txt
+
+# iPhone apps, which may have ROMs added
+/ipa/
+
+# C made from the ROM by tools/recompile.py
+/core/gen/
+__pycache__/
