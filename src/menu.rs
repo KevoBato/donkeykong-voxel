@@ -48,6 +48,8 @@ pub enum Action {
 enum Item {
     Resume,
     NewGame(u8),
+    View,
+    Radar,
     Volume,
     Lives,
     Bonus,
@@ -56,18 +58,19 @@ enum Item {
     Quit,
 }
 
-const ITEMS: [Item; 9] = [
-    Item::Resume, Item::NewGame(1), Item::NewGame(2), Item::Volume, Item::Lives,
+const ITEMS: [Item; 11] = [
+    Item::Resume, Item::NewGame(1), Item::NewGame(2), Item::View, Item::Radar, Item::Volume, Item::Lives,
     Item::Bonus, Item::FullScreen, Item::DeadZone, Item::Quit,
 ];
 
-const NOTES: [&str; 6] = [
+const NOTES: [&str; 7] = [
     "MOVE   ARROWS OR LEFT STICK",
     "JUMP   SPACE, A, X OR TRIGGER",
-    "COIN   5",
-    "START  1 OR 2, OR START",
-    "FULL SCREEN  F11",
-    "LIVES CHANGE WITH THE NEXT GAME",
+    "COIN   5      START  1 OR 2",
+    "VIEW   F1 F3 F4 F6, OR LB RB",
+    "MAP    M OR Y     F11 FULL SCREEN",
+    "1ST PERSON  UP AHEAD, DOWN TURN,",
+    "            SIDES TAKE LADDERS",
 ];
 
 impl Item {
@@ -76,6 +79,8 @@ impl Item {
             Self::Resume => "RESUME",
             Self::NewGame(1) => "NEW GAME",
             Self::NewGame(_) => "NEW 2 PLAYER GAME",
+            Self::View => "VIEW",
+            Self::Radar => "MAP IN THE CORNER",
             Self::Volume => "VOLUME",
             Self::Lives => "LIVES",
             Self::Bonus => "BONUS LIFE AT",
@@ -88,6 +93,8 @@ impl Item {
     /// Its setting in words, or None for something that isn't a setting.
     fn value(self, s: &Settings) -> Option<String> {
         Some(match self {
+            Self::View => s.view.name().into(),
+            Self::Radar => if s.radar { "ON" } else { "OFF" }.into(),
             Self::Volume if s.volume == 0 => "OFF".into(),
             Self::Volume => format!("{}%", s.volume * 100 / MAX_VOLUME),
             Self::Lives => LIVES[s.lives].0.to_string(),
@@ -101,6 +108,8 @@ impl Item {
     fn change(self, s: &mut Settings, by: i32) {
         let step = |at: usize, len: usize| (at as i32 + by).rem_euclid(len as i32) as usize;
         match self {
+            Self::View => s.view = s.view.step(by),
+            Self::Radar => s.radar = !s.radar,
             Self::Volume => s.volume = (s.volume as i32 + by).clamp(0, MAX_VOLUME as i32) as u32,
             Self::Lives => s.lives = step(s.lives, LIVES.len()),
             Self::Bonus => s.bonus = step(s.bonus, BONUSES.len()),
@@ -121,7 +130,7 @@ pub struct Menu {
 
 /// Size of the menu in letters.
 const COLS: i32 = 34;
-const ROWS: i32 = 26;
+const ROWS: i32 = 29;
 /// Where its lines start, in eighths of a letter.
 const FIRST_LINE: i32 = 27;
 
@@ -223,7 +232,7 @@ impl Menu {
         }
         y += 4;
         for note in NOTES {
-            text(note, 20, y, grey);
+            text(note, 8, y, grey);
             y += 10;
         }
         let pad = pad.map_or("NO CONTROLLER FOUND".to_string(), |p| format!("{p} CONTROLLER"));
@@ -278,7 +287,7 @@ mod tests {
 
     #[test]
     fn all_text_fits() {
-        assert!(NOTES.iter().all(|n| n.len() <= 32));
+        assert!(NOTES.iter().all(|n| n.len() <= 33));
         let s = Settings { bonus: 3, ..Settings::default() };
         for item in ITEMS {
             assert!(3 + item.label().len() + item.value(&s).map_or(0, |v| v.len() + 4) < 34, "{item:?}");

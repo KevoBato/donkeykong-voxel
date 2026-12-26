@@ -148,6 +148,38 @@ uint8_t dk_peek(const Dk *x, uint16_t a) { return in_ram(a) ? x->cpu.mem[a] : 0;
 void dk_poke(Dk *x, uint16_t a, uint8_t v) { if (in_ram(a)) x->cpu.mem[a] = v; }
 const uint8_t *dk_tile(const Dk *x, int code) { return &x->video.tiles[code & 0xFF][0][0]; }
 
+/* The screen is mounted on its side and shown turned round, so both of the
+   ROM's directions are reversed and swapped. */
+void dk_tile_rgb(const Dk *x, int code, int place, uint32_t *out)
+{
+    const DkongVideo *v = &x->video;
+    int colour = (v->color_codes[(place & 31) + 32 * (place / 128)] & 15) + 16 * (x->hw.palette_bank & 3);
+    for (int i = 0; i < 64; i++) {
+        int pen = v->tiles[code & 0xFF][7 - (i & 7)][i >> 3];
+        out[i] = pen ? v->palette[colour * 4 + pen] : 0;
+    }
+}
+
+void dk_sprite_rgb(const Dk *x, int code, int colour, uint32_t *out)
+{
+    const DkongVideo *v = &x->video;
+    colour = (colour & 15) + 16 * (x->hw.palette_bank & 3);
+    for (int i = 0; i < 256; i++) {
+        int pen = v->sprites[code & 0x7F][15 - (i & 15)][i >> 4];
+        out[i] = pen ? v->palette[colour * 4 + pen] : 0;
+    }
+}
+
+uint32_t dk_colour(const Dk *x, int set, int pen)
+{
+    return x->video.palette[((set & 15) + 16 * (x->hw.palette_bank & 3)) * 4 + (pen & 3)];
+}
+
+int dk_latches(const Dk *x)
+{
+    return (x->hw.palette_bank & 3) | (x->hw.sprite_bank & 1) << 2 | (x->hw.flipscreen & 1) << 3;
+}
+
 uint64_t dk_gaps(const Dk *x, uint16_t *last)
 {
     *last = x->last_gap;

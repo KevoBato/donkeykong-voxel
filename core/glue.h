@@ -32,6 +32,14 @@ uint8_t dk_peek(const Dk *x, uint16_t addr);
 void dk_poke(Dk *x, uint16_t addr, uint8_t value);
 /* A tile's 64 pens, lying on its side as in the ROM. */
 const uint8_t *dk_tile(const Dk *x, int code);
+/* A tile (8 x 8) or sprite (16 x 16) upright in its colours, 0 where empty.
+   `colour` is a tile's place on the screen's map, or a sprite's own colour. */
+void dk_tile_rgb(const Dk *x, int code, int place, uint32_t *out);
+void dk_sprite_rgb(const Dk *x, int code, int colour, uint32_t *out);
+/* Colour 0-3 of one of the sprites' 16 sets. */
+uint32_t dk_colour(const Dk *x, int set, int pen);
+/* The palette bank (bits 0-1), sprite bank (2) and flipped screen (3). */
+int dk_latches(const Dk *x);
 /* Instructions `step` ran because the recompiled program lacks them, and where last. */
 uint64_t dk_gaps(const Dk *x, uint16_t *last);
 

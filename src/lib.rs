@@ -11,4 +11,10 @@ pub mod rom;
 #[cfg(target_os = "linux")]
 mod sdl;
 pub mod settings;
+pub mod gpu;
+pub mod level;
+pub mod scene;
+pub mod sculpt;
+pub mod steer;
+pub mod voxel;
 pub mod z80;

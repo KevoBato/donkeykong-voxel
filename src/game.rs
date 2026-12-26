@@ -32,6 +32,8 @@ const TOP_SCORE_AT: u16 = 0x60B8;
 const TOP_SCORE_SHOWN_AT: u16 = 0x7641;
 /// 1 for the title and demo, 2 with a coin in, 3 in a game.
 const STATE_AT: u16 = 0x6005;
+/// And the part of that: 12 while playing, 13 while Mario dies.
+const STEP_AT: u16 = 0x600A;
 
 #[repr(C)]
 struct Dk {
@@ -52,6 +54,10 @@ extern "C" {
     fn dk_peek(x: *const Dk, addr: u16) -> u8;
     fn dk_poke(x: *mut Dk, addr: u16, value: u8);
     fn dk_tile(x: *const Dk, code: i32) -> *const u8;
+    fn dk_tile_rgb(x: *const Dk, code: i32, place: i32, out: *mut u32);
+    fn dk_sprite_rgb(x: *const Dk, code: i32, colour: i32, out: *mut u32);
+    fn dk_colour(x: *const Dk, set: i32, pen: i32) -> u32;
+    fn dk_latches(x: *const Dk) -> i32;
     fn dk_gaps(x: *const Dk, last: *mut u16) -> u64;
     fn dk_cpu_get(cpu: *const c_void, regs: *mut u16);
     fn dk_cpu_set(cpu: *mut c_void, regs: *const u16, cycles: u32);
@@ -216,15 +222,59 @@ impl Game {
         unsafe { dk_peek(self.core.as_ptr(), at) }
     }
 
-    fn poke(&mut self, at: u16, value: u8) {
+    /// Changes a byte of the machine's memory: for tests.
+    pub fn poke(&mut self, at: u16, value: u8) {
         unsafe { dk_poke(self.core.as_ptr(), at, value) }
     }
 
     /// One of the 8 by 8 letters and marks: 0-9 from 0, A-Z from $11.
     pub fn letter(&self, code: u8) -> [[bool; 8]; 8] {
+        let pens = self.tile_pens(code);
+        std::array::from_fn(|y| std::array::from_fn(|x| pens[y * 8 + x] != 0))
+    }
+
+    /// Which of its palette's four colours each pixel of an upright tile has;
+    /// 0 is empty.
+    pub fn tile_pens(&self, code: u8) -> [u8; 64] {
         let pens = unsafe { std::slice::from_raw_parts(dk_tile(self.core.as_ptr(), i32::from(code)), 64) };
         // The screen is mounted on its side, and the game turns the picture round.
-        std::array::from_fn(|y| std::array::from_fn(|x| pens[(7 - x) * 8 + y] != 0))
+        std::array::from_fn(|i| pens[(7 - i % 8) * 8 + i / 8])
+    }
+
+    /// An 8 by 8 tile, upright and in the colours of its place in the
+    /// picture's memory (from 0), 0 where empty.
+    pub fn tile_picture(&self, code: u8, place: usize) -> [u32; 64] {
+        assert!(place < 0x400);
+        let mut out = [0; 64];
+        unsafe { dk_tile_rgb(self.core.as_ptr(), i32::from(code), place as i32, out.as_mut_ptr()) };
+        out
+    }
+
+    /// A 16 by 16 sprite, upright and not flipped, 0 where empty.
+    pub fn sprite_picture(&self, code: u8, colour: u8) -> [u32; 256] {
+        let mut out = [0; 256];
+        unsafe { dk_sprite_rgb(self.core.as_ptr(), i32::from(code), i32::from(colour), out.as_mut_ptr()) };
+        out
+    }
+
+    /// The three colours of one of the sprites' 16 sets.
+    pub fn colours(&self, set: u8) -> [u32; 3] {
+        std::array::from_fn(|i| unsafe { dk_colour(self.core.as_ptr(), i32::from(set), i as i32 + 1) })
+    }
+
+    /// Which of the four palettes is in use.
+    pub fn palette(&self) -> u8 {
+        (unsafe { dk_latches(self.core.as_ptr()) } & 3) as u8
+    }
+
+    /// Where the sprites shown now start.
+    pub fn sprites_at(&self) -> u16 {
+        0x7000 + if unsafe { dk_latches(self.core.as_ptr()) } & 4 != 0 { 0x200 } else { 0 }
+    }
+
+    /// Whether the picture is shown turned round, as it is for player one.
+    pub fn flipped(&self) -> bool {
+        unsafe { dk_latches(self.core.as_ptr()) & 8 != 0 }
     }
 
     /// How many instructions the recompiled program lacked, and where the last was.
@@ -235,6 +285,11 @@ impl Game {
 
     pub fn playing(&self) -> bool {
         self.peek(STATE_AT) == 3
+    }
+
+    /// Whether Mario is being played, or dying.
+    pub fn riding(&self) -> bool {
+        self.playing() && matches!(self.peek(STEP_AT), 11..=13)
     }
 
     pub fn scores(&self) -> [u8; SCORES] {

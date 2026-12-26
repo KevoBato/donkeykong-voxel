@@ -9,10 +9,12 @@ use donkeykong_voxel::audio::Audio;
 use donkeykong_voxel::display::{monitor_size, set_fullscreen, Scaler};
 use donkeykong_voxel::frame_clock::{FrameCap, FrameClock};
 use donkeykong_voxel::game::{self, Game, Starter, H, SCORES, W};
+use donkeykong_voxel::gpu::Gpu;
 use donkeykong_voxel::menu::{self, Action, Menu, Presses};
 use donkeykong_voxel::pad::{self, PadState, Pads};
 use donkeykong_voxel::rom::{self, Roms};
-use donkeykong_voxel::settings::{self, save, Settings};
+use donkeykong_voxel::scene::Scene;
+use donkeykong_voxel::settings::{self, save, Settings, View};
 use minifb::{Key, KeyRepeat, ScaleMode, Window, WindowOptions};
 
 /// Ticks a changed score table must rest before it is saved.
@@ -73,6 +75,11 @@ fn main() {
     let (settings_file, scores_file) = (home.join(settings::FILE), home.join(settings::SCORES_FILE));
     let mut settings = Settings::load(&settings_file);
     settings.fullscreen |= args.iter().any(|a| a == "--fullscreen");
+    for (flag, view) in [("--classic", View::Classic), ("--voxel", View::Voxel), ("--first", View::First), ("--third", View::Third)] {
+        if args.iter().any(|a| a == flag) {
+            settings.view = view;
+        }
+    }
     let mut game = Game::new(&roms, settings.lives, settings.bonus);
     if let Ok(table) = std::fs::read(&scores_file) {
         game.set_scores(&table);
@@ -87,15 +94,97 @@ fn main() {
     // FrameClock keeps the time.
     window.set_target_fps(0);
     let mut windowed = None;
+    // Declared after the window, so it is closed first.
+    let mut gpu = Gpu::new(&window).map_err(|e| eprintln!("donkeykong: only the classic view: {e}")).ok();
+    if let Some(i) = args.iter().position(|a| a == "--shots") {
+        let gpu = gpu.as_mut().expect("--shots needs the graphics card");
+        return shots(&args[i + 1..], &mut game, gpu);
+    }
     if settings.fullscreen {
         set_fullscreen(window.get_window_handle().cast(), true, &mut windowed);
         window.set_cursor_visibility(false);
     }
-    run(&mut window, &mut game, &mut settings, windowed, &settings_file, &scores_file, &args);
+    run(&mut window, gpu.as_mut(), &mut game, &mut settings, windowed, &settings_file, &scores_file, &args);
 }
 
+/// `--shots FOLDER WIDTH HEIGHT LEVEL TICK... [first|third] [menu] [arcade]` plays by
+/// itself from the start of that kind of level and saves the view at those
+/// ticks, for checking how it looks. `keys=TICKxWAY,...` steers, and
+/// `poke=TICKxADDRESSxVALUE,...` (in hex) changes the machine's memory.
+fn shots(args: &[String], game: &mut Game, gpu: &mut Gpu) {
+    let number = |i: usize| args[i].parse::<usize>().expect("a number");
+    let (w, h, kind) = (number(1), number(2), number(3));
+    let has = |word: &str| args.iter().any(|a| a == word);
+    let view = if has("first") { View::First } else if has("third") { View::Third } else { View::Voxel };
+    let ways = [("r", game::RIGHT), ("l", game::LEFT), ("u", game::UP), ("d", game::DOWN), ("j", game::JUMP)];
+    let keys: Vec<(usize, u8)> = args.iter().filter_map(|a| a.strip_prefix("keys=")).flat_map(|k| k.split(',')).map(|k| {
+        let (at, way) = k.split_once('x').expect("TICKxWAY");
+        (at.parse().expect("a tick"), ways.iter().filter(|w| way.contains(w.0)).map(|w| w.1).sum())
+    }).collect();
+    let hex = |v: &str| u16::from_str_radix(v, 16).expect("hex");
+    let pokes: Vec<(usize, u16, u8)> = args.iter().filter_map(|a| a.strip_prefix("poke=")).flat_map(|p| p.split(',')).map(|p| {
+        let parts: Vec<&str> = p.split('x').collect();
+        (parts[0].parse().expect("a tick"), hex(parts[1]), hex(parts[2]) as u8)
+    }).collect();
+    let mut scene = Scene::new();
+    let mut starter = Starter::new(1);
+    let mut slowest = std::time::Duration::ZERO;
+    let mut watch = |scene: &mut Scene, game: &mut Game| {
+        let began = Instant::now();
+        scene.tick(game, view);
+        slowest = slowest.max(began.elapsed());
+    };
+    while let Some(held) = starter.step(game.playing()) {
+        game.tick(held);
+        watch(&mut scene, game);
+    }
+    // Negative ticks would be before the level: `intro` counts from here.
+    while !has("intro") && kind > 0 && !(game.riding() && game.peek(0x600A) == 12) {
+        if game.peek(0x600A) == 8 {
+            game.set_level_kind(kind as u8);
+        }
+        game.tick(0);
+        watch(&mut scene, game);
+    }
+    let ticks: Vec<usize> = args[4..].iter().filter_map(|a| a.parse().ok()).collect();
+    for t in 1..=ticks.iter().copied().max().unwrap_or(0) {
+        let held = keys.iter().rev().find(|k| k.0 <= t).map_or(0, |k| k.1);
+        for p in pokes.iter().filter(|p| p.0 == t) {
+            game.poke(p.1, p.2);
+        }
+        let held = scene.steer(held, view);
+        game.tick(held);
+        watch(&mut scene, game);
+        if ticks.contains(&t) {
+            gpu.draw_scene(&scene.frame(0.5, (w, h), true));
+            gpu.read_back();
+            let began = Instant::now();
+            gpu.draw_scene(&scene.frame(0.5, (w, h), true));
+            gpu.read_back();
+            println!("tick {t}: Mario at {} {}, drawn and copied back in {:?}", game.peek(0x6203), game.peek(0x6205), began.elapsed());
+            if has("menu") {
+                let (mut menu, mut letters) = (Menu::default(), vec![0; w * h]);
+                menu.open();
+                menu.draw(&Settings::default(), None, game, &mut letters, w, h);
+                gpu.draw_scene(&scene.frame(0.5, (w, h), true));
+                gpu.draw_over(Some(&letters), 0.75);
+            }
+            let px = gpu.read_back().iter().map(|p| p | 0xFF00_0000).collect();
+            let png = donkeykong_voxel::png::encode(&donkeykong_voxel::png::Image { w, h, px });
+            if has("arcade") {
+                let px = game.picture().iter().map(|p| p | 0xFF00_0000).collect();
+                let png = donkeykong_voxel::png::encode(&donkeykong_voxel::png::Image { w: W, h: H, px });
+                save(&Path::new(&args[0]).join(format!("arcade-{kind}-{t}.png")), &png);
+            }
+            save(&Path::new(&args[0]).join(format!("{view:?}-{kind}-{t}.png").to_lowercase()), &png);
+        }
+    }
+    println!("{}: slowest tick took {slowest:?}", gpu.name());
+}
+
+#[allow(clippy::too_many_arguments)]
 fn run(
-    window: &mut Window, game: &mut Game, settings: &mut Settings,
+    window: &mut Window, mut gpu: Option<&mut Gpu>, game: &mut Game, settings: &mut Settings,
     mut windowed: Option<donkeykong_voxel::display::Windowed>, settings_file: &Path, scores_file: &Path, args: &[String],
 ) {
     let audio = Audio::new();
@@ -105,6 +194,9 @@ fn run(
     let mut starter: Option<Starter> = None;
     let mut last_pad = PadState::default();
     let mut scaler = Scaler::default();
+    let mut scene = Scene::new();
+    // The menu's letters, for drawing over the 3D views.
+    let mut letters: Vec<u32> = Vec::new();
     let mut saved = settings.clone();
     let mut table: [u8; SCORES] = game.scores();
     let mut table_rest = 0;
@@ -115,6 +207,9 @@ fn run(
     // `--test-window N` closes by itself after N drawn pictures.
     let test = args.iter().position(|a| a == "--test-window").and_then(|i| args.get(i + 1)?.parse::<u32>().ok());
     let mut drawn = 0;
+    // `--log FILE` writes what the controls did, for tests with a virtual controller.
+    let mut log = args.iter().position(|a| a == "--log").and_then(|i| std::fs::File::create(args.get(i + 1)?).ok());
+    let (mut ticked, mut logged) = (0u64, String::new());
 
     #[cfg(target_os = "linux")]
     donkeykong_voxel::linux::quit_when_asked();
@@ -153,6 +248,22 @@ fn run(
         if window.is_key_pressed(Key::F11, KeyRepeat::No) {
             settings.fullscreen = !settings.fullscreen;
         }
+        for (key, view) in [(Key::F1, View::Classic), (Key::F3, View::Voxel), (Key::F4, View::First), (Key::F6, View::Third)] {
+            if window.is_key_pressed(key, KeyRepeat::No) {
+                settings.view = view;
+            }
+        }
+        for (button, by) in [(pad::RB, 1), (pad::LB, -1)] {
+            if pad.held(button) && !last_pad.held(button) {
+                settings.view = settings.view.step(by);
+            }
+        }
+        if window.is_key_pressed(Key::M, KeyRepeat::No) || (pad.held(pad::Y) && !last_pad.held(pad::Y)) {
+            settings.radar = !settings.radar;
+        }
+        if gpu.is_none() {
+            settings.view = View::Classic;
+        }
         if settings.fullscreen != before.fullscreen {
             set_fullscreen(window.get_window_handle().cast(), settings.fullscreen, &mut windowed);
             window.set_cursor_visibility(!settings.fullscreen);
@@ -187,8 +298,13 @@ fn run(
                     None => starter = None,
                 }
             }
+            if starter.is_none() {
+                held = scene.steer(held, settings.view);
+            }
             game.tick(held);
             audio.push(game.sound());
+            scene.tick(game, settings.view);
+            ticked += 1;
             let now = game.scores();
             table_rest = if now == table { 0 } else { table_rest + 1 };
             if table_rest > SCORES_REST {
@@ -198,18 +314,55 @@ fn run(
         }
 
         let size = window.get_size();
-        let changed = *settings != before || ticks > 0 || pressed != 0 || was_open != menu.is_open() || size != last_size || pad.kind != last_pad.kind;
+        let solid = settings.view != View::Classic;
+        let changed = (solid && !menu.is_open()) || *settings != before || ticks > 0 || pressed != 0 || was_open != menu.is_open() || size != last_size || pad.kind != last_pad.kind;
         last_pad = pad;
         // A minimized window has no size.
         if changed && size.0 > 0 && size.1 > 0 {
             last_size = size;
             let label = pad.kind.map(|k| k.label());
-            let out = scaler.fit(game.picture(), size.0, size.1);
-            menu.draw(settings, label, game, out, size.0, size.1);
-            window.update_with_buffer(out, size.0, size.1).expect("Could not draw in the window");
+            match gpu.as_deref_mut() {
+                Some(gpu) if solid => {
+                    let alpha = if menu.is_open() { 1.0 } else { clock.alpha() };
+                    gpu.draw_scene(&scene.frame(alpha, size, settings.radar));
+                    if menu.is_open() {
+                        letters.clear();
+                        letters.resize(size.0 * size.1, 0);
+                        menu.draw(settings, label, game, &mut letters, size.0, size.1);
+                        gpu.draw_over(Some(&letters), 0.75);
+                    }
+                    gpu.present();
+                    window.update();
+                }
+                gpu => {
+                    let out = scaler.fit(game.picture(), size.0, size.1);
+                    menu.draw(settings, label, game, out, size.0, size.1);
+                    if let Some(gpu) = gpu {
+                        gpu.draw_picture(out, size);
+                        gpu.present();
+                        window.update();
+                    } else {
+                        window.update_with_buffer(out, size.0, size.1).expect("Could not draw in the window");
+                    }
+                }
+            }
             drawn += 1;
         } else {
             window.update();
+        }
+        if let Some(file) = &mut log {
+            use std::io::Write;
+            let m = |at: u16| game.peek(at);
+            // Mode, step, Mario's place, jumping, on a ladder.
+            let line = format!(
+                "view {} pad {:?} {:03x} front {} menu {} full {} mode {} step {} at {} {} jump {} ladder {}",
+                settings.view.name(), last_pad.kind, last_pad.buttons, window.is_active(), menu.is_open(), settings.fullscreen,
+                m(0x6005), m(0x600A), m(0x6203), m(0x6205), m(0x6216), m(0x6215)
+            );
+            if line != logged {
+                let _ = writeln!(file, "{ticked} {line}");
+                logged = line;
+            }
         }
         clock.wait_for_next_frame();
     }
