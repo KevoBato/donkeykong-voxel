@@ -29,6 +29,7 @@ enum { DKV_PLAYING = 1, DKV_MENU_OPEN = 2 };
 DkvApp *dkv_open(const char *folder, char *error, size_t size);
 bool dkv_install_zip(const char *zip, const char *folder, char *error, size_t size);
 int32_t dkv_frame(DkvApp *app, const DkvInput *input, float dt, uint32_t w, uint32_t h, char *error, size_t size);
+void dkv_lost(DkvApp *app);
 void dkv_pause(DkvApp *app);
 const DkvQueue *dkv_queue(DkvApp *app);
 void dkv_sound(const DkvQueue *queue, float *out, uint32_t count);

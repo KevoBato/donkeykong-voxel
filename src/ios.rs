@@ -1,5 +1,6 @@
-//! What the iPhone app (`ios/main.m`) calls. `ios/donkeykong.h` declares the same.
-//! All of it runs on the main thread, except `dkv_sound`.
+//! What the iPhone app (`ios/main.m`) and the Android app (`android/bridge.c`)
+//! call. `ios/donkeykong.h` declares the same. Only one call may run at a time,
+//! except `dkv_sound`.
 use std::ffi::{c_char, CStr};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -123,6 +124,16 @@ pub unsafe extern "C" fn dkv_frame(
     app.phone.update(&input, dt, (w as usize, h as usize));
     app.phone.draw(gpu);
     i32::from(app.phone.playing()) | i32::from(app.phone.menu_open()) << 1
+}
+
+/// Call when the system took the OpenGL context away, before drawing in a new one.
+///
+/// # Safety
+/// `app` must come from `dkv_open`.
+#[no_mangle]
+pub unsafe extern "C" fn dkv_lost(app: *mut App) {
+    (*app).gpu = None;
+    (*app).phone.redraw();
 }
 
 /// Call when the app leaves the screen.
